@@ -108,8 +108,34 @@ control-variable writes raise an error. Disable delegates to pyAT's same-length
 drift/identity approximation; enable restores the kickmap. Neither changes the
 reference point or any hardware. ``model_reference`` exposes reference metadata,
 including kickmap filenames when attached to a simulator.
-``model_operating_point`` exposes the same read-only
-``RInsertionDeviceModelPoint`` in live and simulator holders.
+Without named working points, ``model_operating_point`` exposes the same
+read-only ``RInsertionDeviceModelPoint`` in live and simulator holders.
+
+For multiple stored kickmaps, configure aligned columns using NamedValue::
+
+    model_working_points:
+      - type: pyaml.configuration.named_value
+        name: name
+        value: [LH_gap4, LV_gap8]
+      - type: pyaml.configuration.named_value
+        name: gap
+        value: [4.0, 8.0]
+      - type: pyaml.configuration.named_value
+        name: phase
+        value: [0.0, 10.0]
+      - type: pyaml.configuration.named_value
+        name: mode
+        value: [parallel, antiparallel]
+
+Each name must match a stored pyAT kickmap key on every linked segment. Users
+are responsible for the correspondence between coordinates and kickmap physics.
+The lattice's active key must initially match a configured point. Every list
+must match the number of names; scalars apply to all points. Selection is
+explicit via ``device.use_working_point("LV_gap8")``, with names available from
+``list_working_points()`` and the current key from ``active_working_point``.
+Simulator reads, fixed ranges and reference metadata follow the selected point.
+Selection preserves ON/OFF state and segment lengths, does not interpolate, and
+never changes another holder or the single live ``model_operating_point``.
 """
 
 import copy
@@ -128,6 +154,7 @@ from .control_variable import ControlVariable
 
 if TYPE_CHECKING:
     from ..common.holders.element_holder import ElementHolder
+    from ..lattice.abstract_impl import InsertionDeviceWorkingPoints
 
 PYAMLCLASS = "InsertionDevice"
 
@@ -155,6 +182,12 @@ class InsertionDevice(Element, DynamicValidation):
     expose the optional backend controls.
     ``disabled_operating_point`` lists named numeric live resting setpoints. Enable uses
     ``model_operating_point``; neither command modifies that fixed reference.
+
+    ``model_working_points`` uses NamedValue columns: ``name`` contains kickmap
+    keys, and coordinate/mode lists align with those keys by index. Every list
+    must have the same length; scalar coordinates apply to every point.
+    Select explicitly with ``use_working_point(name)``. Simulator reads follow
+    selection; live enable still uses the single ``model_operating_point``.
     """
 
     def __init__(
@@ -170,6 +203,7 @@ class InsertionDevice(Element, DynamicValidation):
         lattice_names: str | None = None,
         description: str | None = None,
         disabled_operating_point: list[NamedValue] | None = None,
+        model_working_points: list[NamedValue] | None = None,
     ):
         super().__init__(name, lattice_names, description)
         if not device_id.strip():
@@ -180,6 +214,7 @@ class InsertionDevice(Element, DynamicValidation):
             ("control_variables", control_variables),
             ("model_operating_point", model_operating_point),
             ("disabled_operating_point", disabled_operating_point),
+            ("model_working_points", model_working_points),
         ):
             if entries is not None and len({entry.name for entry in entries}) != len(entries):
                 raise PyAMLConfigException(f"{name}: duplicate names in {field}")
@@ -201,14 +236,31 @@ class InsertionDevice(Element, DynamicValidation):
             raise PyAMLConfigException(f"{name}: flag names and references must not be empty")
         if control_mode is not None and not control_mode.strip():
             raise PyAMLConfigException(f"{name}: control_mode must not be empty")
-        for key, value in (model_values or {}).items():
-            valid = (
-                isinstance(value, str) and bool(value.strip())
-                if key == "mode"
-                else isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
-            )
-            if not valid:
-                raise PyAMLConfigException(f"{name}.{key}: expected a finite coordinate or string mode")
+        self._validate_model_values(name, model_values or {})
+        units = {key: definition["unit"] for key, definition in definitions.items()}
+        working_points = {}
+        if model_working_points is not None:
+            columns = {entry.name: entry.value for entry in model_working_points}
+            names = columns.pop("name", None)
+            if isinstance(names, str):
+                names = [names]
+            if not isinstance(names, list) or not names or not all(isinstance(key, str) and key.strip() for key in names):
+                raise PyAMLConfigException(f"{name}: model_working_points requires nonempty string names")
+            if len(set(names)) != len(names):
+                raise PyAMLConfigException(f"{name}: duplicate working-point names")
+            if not set(definitions).issubset(columns):
+                raise PyAMLConfigException(f"{name}: working points must include every configured control variable")
+            if control_mode is not None and "mode" not in columns:
+                raise PyAMLConfigException(f"{name}: working points must include mode")
+            for key, values in columns.items():
+                if isinstance(values, list) and len(values) != len(names):
+                    raise PyAMLConfigException(f"{name}.{key}: working-point lists must match the number of names")
+            for index, key in enumerate(names):
+                values = {
+                    coordinate: column[index] if isinstance(column, list) else column for coordinate, column in columns.items()
+                }
+                self._validate_model_values(f"{name}.{key}", values)
+                working_points[key] = RInsertionDeviceModelPoint(values, units)
         if disabled_values is not None:
             if not disabled_values:
                 raise PyAMLConfigException(f"{name}: disabled_operating_point must not be empty")
@@ -226,14 +278,9 @@ class InsertionDevice(Element, DynamicValidation):
         self._control_variable_definitions = definitions
         self._flag_refs = dict(flags or {})
         self._disabled_point = disabled_values
-        self._point = (
-            RInsertionDeviceModelPoint(
-                model_values,
-                {name: definition["unit"] for name, definition in self._control_variable_definitions.items()},
-            )
-            if model_values is not None
-            else None
-        )
+        self._point = RInsertionDeviceModelPoint(model_values, units) if model_values is not None else None
+        self._working_points = MappingProxyType(working_points)
+        self._working_point_selection: InsertionDeviceWorkingPoints | None = None
         self._control_variables: dict[str, abstract.ReadWriteFloatScalar | None] = dict.fromkeys(
             self._control_variable_definitions
         )
@@ -243,6 +290,36 @@ class InsertionDevice(Element, DynamicValidation):
         self.tune_feedforward: Element | None = None
         self._enabled: abstract.RWBooleanScalar | None = None
         self._model_maps: tuple[str | None, ...] = ()
+
+    @staticmethod
+    def _validate_model_values(name: str, values: Mapping[str, object]) -> None:
+        for key, value in values.items():
+            valid = (
+                isinstance(value, str) and bool(value.strip())
+                if key == "mode"
+                else isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+            )
+            if not valid:
+                raise PyAMLConfigException(f"{name}.{key}: expected a finite coordinate or string mode")
+
+    def list_working_points(self) -> list[str]:
+        """Return configured simulator working-point names."""
+        return list(self._working_points)
+
+    @property
+    def active_working_point(self) -> str | None:
+        """Return the selected simulator point, or None for live/legacy access."""
+        return self._working_point_selection.active if self._working_point_selection is not None else None
+
+    def use_working_point(self, name: str) -> None:
+        """Select a stored simulator point without changing enabled state.
+
+        Every segment must contain the key and retain its length. Live and
+        unattached selection is unsupported and never writes hardware.
+        """
+        if self._working_point_selection is None:
+            raise PyAMLException(f"{self.name}: named working-point selection requires simulator attachment")
+        self._working_point_selection.use(name)
 
     @property
     def control_variables(self) -> Mapping[str, abstract.ReadWriteFloatScalar | None]:
@@ -260,7 +337,9 @@ class InsertionDevice(Element, DynamicValidation):
 
     @property
     def model_operating_point(self) -> RInsertionDeviceModelPoint | None:
-        """Configured model reference, independent of the holder or hardware state."""
+        """Active simulator point, or the configured legacy/live reference."""
+        if self._working_point_selection is not None:
+            return self._working_point_selection.point
         return self._point
 
     @property
@@ -271,13 +350,17 @@ class InsertionDevice(Element, DynamicValidation):
     @property
     def model_reference(self) -> dict:
         """Return a snapshot of model settings and provenance, never live values."""
-        return {
+        point = self.model_operating_point
+        reference = {
             "device_id": self.device_id,
             "description": self.description,
-            "operating_point": dict(self._point) if self._point is not None else None,
-            "units": dict(self._point.units) if self._point is not None else {},
-            "maps": self._model_maps,
+            "operating_point": dict(point) if point is not None else None,
+            "units": dict(point.units) if point is not None else {},
+            "maps": self._working_point_selection.maps if self._working_point_selection is not None else self._model_maps,
         }
+        if self._working_point_selection is not None:
+            reference["working_point"] = self.active_working_point
+        return reference
 
     @property
     def enabled(self) -> abstract.RWBooleanScalar:
@@ -302,6 +385,7 @@ class InsertionDevice(Element, DynamicValidation):
         flags: Mapping[str, abstract.RWBooleanScalar | None] | None = None,
         mode: abstract.RWInsertionDeviceMode | None = None,
         model_maps: tuple[str | None, ...] = (),
+        working_point_selection: "InsertionDeviceWorkingPoints | None" = None,
     ) -> Self:
         """Return a per-peer copy; defaults give metadata-only access."""
         obj = copy.copy(self)
@@ -314,6 +398,7 @@ class InsertionDevice(Element, DynamicValidation):
         obj.orbit_feedforward = obj.tune_feedforward = None
         obj._enabled = enabled
         obj._model_maps = model_maps
+        obj._working_point_selection = working_point_selection
         return obj
 
     def _fill_device(self, holder: "ElementHolder") -> None:

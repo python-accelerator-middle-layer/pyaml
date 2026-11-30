@@ -17,7 +17,7 @@ def test_factory_build_default():
     assert obj.name == "simple"
 
 
-@pytest.mark.parametrize("value", [True, {"labels": ["a", "b"]}])
+@pytest.mark.parametrize("value", [True, {"labels": ["a", "b"]}, 0.0, [1.0], [1.0, 1.5, 2.0]])
 def test_named_value_configuration(value):
     obj = Factory.build(
         SchemaValidator.validate_to_dict({"type": "pyaml.configuration.named_value", "name": "setting", "value": value})

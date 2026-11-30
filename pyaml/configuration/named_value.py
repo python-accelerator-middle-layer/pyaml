@@ -14,6 +14,8 @@ class NamedValue(DynamicValidation):
 
     The consuming class validates value types, allowed names and uniqueness.
     Values are not coerced to a common scalar type.
+    A scalar, a one-item list and a multi-item list are all accepted; consumers
+    decide how list entries correspond to their configuration.
 
     Configuration
     -------------
@@ -22,6 +24,10 @@ class NamedValue(DynamicValidation):
         - type: pyaml.configuration.named_value
           name: gap
           value: 4.0
+
+        - type: pyaml.configuration.named_value
+          name: gap
+          value: [4.0, 8.0]
     """
 
     def __init__(self, name: str, value: Any):

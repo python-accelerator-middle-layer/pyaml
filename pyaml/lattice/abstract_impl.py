@@ -5,6 +5,8 @@ This module adapts Accelerator Toolbox lattice elements to PyAML accessors for
 magnet strengths, hardware values, BPM readings, RF parameters, and tune data.
 """
 
+from collections.abc import Callable, Mapping
+
 import at
 import numpy as np
 from numpy.typing import NDArray
@@ -12,6 +14,7 @@ from scipy.constants import speed_of_light
 
 from ..common import abstract
 from ..common.abstract_aggregator import ScalarAggregator
+from ..common.abstract_impl import RInsertionDeviceModelPoint
 from ..common.exception import PyAMLException
 from ..magnet.model import MagnetModel
 from .polynom_info import PolynomInfo
@@ -21,26 +24,112 @@ from .polynom_info import PolynomInfo
 # ------------------------------------------------------------------------------
 
 
+class InsertionDeviceWorkingPoints:
+    """Select named kickmaps and coordinate references for one simulator holder."""
+
+    _tracking_fields = (
+        "ActiveKickmap",
+        "Filename_in",
+        "Normalization_energy",
+        "Nslice",
+        "Length",
+        "xtable",
+        "ytable",
+        "xkick",
+        "ykick",
+        "xkick1",
+        "ykick1",
+        "PassMethod",
+        "_enable_passmethod",
+    )
+
+    def __init__(
+        self,
+        name: str,
+        kickmaps: list[at.InsertionDeviceKickMap],
+        points: Mapping[str, RInsertionDeviceModelPoint],
+    ):
+        self._name = name
+        self._kickmaps = tuple(kickmaps)
+        self._points = dict(points)
+        for element in self._kickmaps:
+            if not callable(getattr(element, "use_kickmap", None)) or not callable(getattr(element, "list_kickmaps", None)):
+                raise PyAMLException(f"{name}: named working points require pyAT's multi-kickmap API")
+        active = {element.active_kickmap for element in self._kickmaps}
+        if len(active) != 1:
+            raise PyAMLException(f"{name}: inconsistent active kickmap keys")
+        key = active.pop()
+        if key is None or key not in self._points:
+            raise PyAMLException(f"{name}: active kickmap must match a configured working point")
+        for point in self._points:
+            self._validate(point)
+        self.active = key
+
+    @property
+    def point(self) -> RInsertionDeviceModelPoint:
+        return self._points[self.active]
+
+    @property
+    def maps(self) -> tuple[str | None, ...]:
+        return tuple(getattr(element, "Filename_in", None) for element in self._kickmaps)
+
+    def _validate(self, name: str) -> None:
+        if not isinstance(name, str) or name not in self._points:
+            raise PyAMLException(f"{self._name}: unknown working point {name!r}")
+        for element in self._kickmaps:
+            if name not in element.list_kickmaps():
+                raise PyAMLException(f"{self._name}: kickmap {name!r} is missing from a linked segment")
+            candidate = element.deepcopy()
+            candidate.use_kickmap(name)
+            if candidate.Length != element.Length:
+                raise PyAMLException(f"{self._name}: working point {name!r} changes a segment length")
+
+    def use(self, name: str) -> None:
+        self._validate(name)
+        snapshots = [
+            {field: vars(element)[field] for field in self._tracking_fields if field in vars(element)}
+            for element in self._kickmaps
+        ]
+        try:
+            for element in self._kickmaps:
+                element.use_kickmap(name)
+        except Exception as error:
+            failures = []
+            for element, snapshot in zip(self._kickmaps, snapshots, strict=True):
+                try:
+                    # Restore tracking data directly: the failing native method cannot be relied on for rollback.
+                    for field in self._tracking_fields:
+                        vars(element).pop(field, None)
+                    vars(element).update(snapshot)
+                except Exception as restoration_error:
+                    failures.append(restoration_error)
+            if failures:
+                raise ExceptionGroup(f"{self._name}: working-point restoration failed", [error, *failures]) from error
+            raise
+        self.active = name
+
+
 class RWInsertionDeviceControlVariable(abstract.ReadWriteFloatScalar):
     """Expose the shared control-variable interface while rejecting model writes."""
 
-    def __init__(self, name: str, value: float, unit: str):
+    def __init__(self, name: str, value: float | Callable[[], float], unit: str):
         self._name = name
         self._value = value
         self._unit = unit
 
     def get(self) -> float:
-        return self._value
+        return self._value() if callable(self._value) else self._value
 
     def readback(self) -> float:
         """Return the model reference, not a hardware readback."""
-        return self._value
+        return self.get()
 
     def unit(self) -> str:
         return self._unit
 
     def get_range(self) -> list[float]:
-        return [self._value, self._value]
+        value = self.get()
+        return [value, value]
 
     def set(self, value: float) -> None:
         raise PyAMLException(f"{self._name}: fixed model operating point does not support writes ({value!r})")
@@ -52,15 +141,15 @@ class RWInsertionDeviceControlVariable(abstract.ReadWriteFloatScalar):
 class RWInsertionDeviceMode(abstract.RWInsertionDeviceMode):
     """Expose the fixed reference mode through the shared mode interface."""
 
-    def __init__(self, name: str, mode: str):
+    def __init__(self, name: str, mode: str | Callable[[], str]):
         self._name = name
         self._mode = mode
 
     def get(self) -> str:
-        return self._mode
+        return self._mode() if callable(self._mode) else self._mode
 
     def set(self, value: str) -> None:
-        if value != self._mode:
+        if value != self.get():
             raise PyAMLException(f"{self._name}: fixed model operating point does not support mode {value!r}")
 
 

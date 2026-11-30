@@ -60,6 +60,26 @@ def id_lattice_file(tmp_path):
     return str(path)
 
 
+@pytest.fixture
+def working_point_lattice_file(id_lattice_file):
+    ring = at.load_lattice(id_lattice_file)
+    for element in ring[:2]:
+        data = {
+            field: getattr(element, field) for field in ("Length", "xtable", "ytable", "xkick", "ykick", "xkick1", "ykick1")
+        }
+        element.add_kickmap("first", 1, data, 3.0)
+        element.add_kickmap("second", 2, {**data, "xkick": data["xkick"] * 3.0}, 3.0)
+        element.use_kickmap("first")
+    at.save_mat(ring, id_lattice_file)
+    return id_lattice_file
+
+
+def _working_points(**overrides):
+    columns = {"name": ["first", "second"], "gap": [4.0, 8.0], "phase": 0.0, "mode": ["parallel", "antiparallel"]}
+    columns.update(overrides)
+    return [NamedValue(name=name, value=value) for name, value in columns.items()]
+
+
 def _device(**overrides):
     config = {
         "name": "ID",
@@ -255,6 +275,9 @@ def test_live_attachment_binds_hardware_separately_from_model(id_lattice_file):
     assert {args[0] for args, _ in lookup.call_args_list} == {"GAP", "MOVING", "FF", "MODE"}
     live = machine.live.insertion_device.get("ID")
     design = machine.design.insertion_device.get("ID")
+    for device in (source, live, design):
+        with pytest.raises(PyAMLException, match="requires simulator attachment"):
+            device.use_working_point("first")
     gap = live.control_variables["gap"]
     assert isinstance(gap, abstract.ReadWriteFloatScalar)
     assert gap.readback() == 8.0
@@ -583,3 +606,165 @@ def test_design_initial_enabled_state_comes_from_consistent_kickmaps(id_lattice_
         device.enable()
         assert device.enabled.get() is True
         assert all(element.PassMethod == "IdTablePass" for element in simulator.ring[:2])
+
+
+def test_named_working_points_follow_persisted_maps_and_retained_accessors(working_point_lattice_file):
+    config = {
+        "type": "pyaml.insertion_device",
+        "name": "ID",
+        "device_id": "SERIAL",
+        "lattice_names": "list(MAP)",
+        "control_variables": [
+            {"type": "pyaml.insertion_device.control_variable", "name": name, "unit": "mm"} for name in ("gap", "phase")
+        ],
+        "model_working_points": [
+            {"type": "pyaml.configuration.named_value", "name": entry.name, "value": entry.value}
+            for entry in _working_points()
+        ],
+    }
+    source = Factory.build(SchemaValidator.validate_to_dict(config))
+    simulator = Simulator("design", working_point_lattice_file)
+    simulator.fill_device([source])
+    device = simulator.insertion_device.get("ID")
+    gap, phase = device.control_variables.values()
+    mode = device.mode
+    reference = device.model_operating_point
+    particle = np.array([1.0e-3, 0.0, 2.0e-3, 0.0, 0.0, 0.0])
+    original = at.lattice_track(simulator.ring, particle.copy(), nturns=1)[0]
+    assert device.list_working_points() == ["first", "second"]
+    assert device.active_working_point == "first"
+    assert reference["gap"] == gap.get() == 4.0
+    with pytest.raises(PyAMLException, match="unknown working point"):
+        device.use_working_point("missing")
+    assert device.active_working_point == "first"
+    device.use_working_point("second")
+    assert gap.get() == gap.readback() == 8.0
+    assert gap.get_range() == [8.0, 8.0]
+    assert phase.get() == 0.0
+    assert mode.get() == "antiparallel"
+    mode.set("antiparallel")
+    with pytest.raises(PyAMLException, match="fixed model operating point"):
+        gap.set(8.0)
+    with pytest.raises(PyAMLException, match="fixed model operating point"):
+        mode.set("parallel")
+    assert device.model_operating_point["gap"] == 8.0
+    assert reference["gap"] == 4.0
+    assert source.model_operating_point is None
+    assert device.model_reference["working_point"] == "second"
+    assert device.model_reference["maps"] == tuple(element.Filename_in for element in simulator.ring[:2])
+    assert all(element.active_kickmap == "second" and element.Nslice == 2 for element in simulator.ring[:2])
+    assert not np.allclose(at.lattice_track(simulator.ring, particle.copy(), nturns=1)[0], original, atol=1e-12, rtol=0)
+    device.use_working_point("first")
+    assert mode.get() == "parallel"
+    assert gap.get() == 4.0
+    np.testing.assert_allclose(at.lattice_track(simulator.ring, particle.copy(), nturns=1)[0], original)
+
+
+def test_working_point_selection_while_disabled_is_isolated(working_point_lattice_file):
+    source = _device(
+        model_working_points=_working_points(),
+        control_mode="MODE",
+        model_operating_point={"gap": 4.0, "mode": "parallel"},
+        disabled_operating_point={"gap": 30.0},
+    )
+    machine = _machine(working_point_lattice_file, [source])
+    device = machine.design.insertion_device.get("ID")
+    live = machine.live.insertion_device.get("ID")
+    maps = machine.design.ring[:2]
+    length = machine.design.ring.get_s_pos()[-1]
+    device.disable()
+    device.use_working_point("second")
+    assert device.enabled.get() is False
+    assert all(element.PassMethod == "DriftPass" and element.active_kickmap == "second" for element in maps)
+    device.enable()
+    assert all(element.PassMethod == "IdTablePass" and element.active_kickmap == "second" for element in maps)
+    assert machine.design.ring.get_s_pos()[-1] == length
+    assert machine.comparison.insertion_device.get("ID").active_working_point == "first"
+    assert live.active_working_point is None
+    assert live.model_operating_point is source.model_operating_point
+    live.disable()
+    live.enable()
+    assert live.control_variables["gap"].get() == 4.0
+    with patch.object(machine.live, "get_device_access", side_effect=AssertionError("No hardware access")):
+        with pytest.raises(PyAMLException, match="requires simulator attachment"):
+            live.use_working_point("second")
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "duplicate",
+        "incomplete",
+        "mismatched_lists",
+        "invalid_coordinate",
+        "missing_map",
+        "inconsistent",
+        "unconfigured_active",
+        "length",
+        "activation",
+    ],
+)
+def test_invalid_working_points_do_not_publish_partial_state(working_point_lattice_file, failure, monkeypatch):
+    simulator = Simulator("design", working_point_lattice_file)
+    maps = simulator.ring[:2]
+    columns = _working_points()
+    error = "working point"
+    if failure == "duplicate":
+        columns = _working_points(name=["first", "first"])
+        error = "duplicate working-point names"
+    elif failure == "incomplete":
+        columns = [entry for entry in columns if entry.name != "gap"]
+        error = "include every configured control variable"
+    elif failure == "mismatched_lists":
+        columns = _working_points(gap=[4.0])
+        error = "lists must match"
+    elif failure == "invalid_coordinate":
+        columns = _working_points(gap=[4.0, True])
+        error = "finite coordinate"
+    elif failure == "missing_map":
+        maps[1].KickmapStore.pop("second")
+        error = "missing from a linked segment"
+    elif failure == "inconsistent":
+        maps[1].use_kickmap("second")
+        error = "inconsistent active kickmap keys"
+    elif failure == "unconfigured_active":
+        for element in maps:
+            element.use_kickmap("default")
+        error = "active kickmap must match a configured working point"
+    elif failure == "length":
+        maps[1].KickmapStore["second"]["Length"] = 0.8
+        error = "changes a segment length"
+    if failure != "activation":
+        before = [(element.active_kickmap, element.xkick.copy()) for element in maps]
+        with pytest.raises((PyAMLConfigException, PyAMLException), match=error):
+            simulator.fill_device([_device(model_working_points=columns)])
+        assert not simulator.insertion_device.all()
+        for element, (key, kicks) in zip(maps, before, strict=True):
+            assert element.active_kickmap == key
+            np.testing.assert_array_equal(element.xkick, kicks)
+        return
+    simulator.fill_device([_device(model_working_points=columns)])
+    device = simulator.insertion_device.get("ID")
+    device.disable()
+    reference = device.model_reference
+    before = [element.xkick.copy() for element in maps]
+    native_use = at.InsertionDeviceKickMap.use_kickmap
+    error = RuntimeError("Cannot activate second segment")
+
+    def fail_after_activation(element, key):
+        native_use(element, key)
+        if element is maps[1] and key == "second":
+            raise error
+
+    monkeypatch.setattr(at.InsertionDeviceKickMap, "use_kickmap", fail_after_activation)
+    with pytest.raises(RuntimeError) as caught:
+        device.use_working_point("second")
+    assert caught.value is error
+    assert device.model_reference == reference
+    assert device.control_variables["gap"].get() == 4.0
+    assert device.enabled.get() is False
+    for element, kicks in zip(maps, before, strict=True):
+        assert element.active_kickmap == "first"
+        assert element.PassMethod == "DriftPass"
+        assert element.Nslice == 1
+        np.testing.assert_array_equal(element.xkick, kicks)

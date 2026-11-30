@@ -23,6 +23,7 @@ from ..lattice.abstract_impl import (
     BPMHScalarAggregator,
     BPMScalarAggregator,
     BPMVScalarAggregator,
+    InsertionDeviceWorkingPoints,
     RBetatronTuneArray,
     RBpmArray,
     RWBpmOffsetArray,
@@ -257,25 +258,36 @@ class Simulator(ElementHolder, DynamicValidation):
             kickmaps.append(element)
         if not kickmaps:
             raise PyAMLException(f"{device.name}: no insertion-device kickmaps found")
-        point = device.model_operating_point
+        selection = (
+            InsertionDeviceWorkingPoints(device.name, kickmaps, device._working_points) if device._working_points else None
+        )
+        point = selection.point if selection is not None else device.model_operating_point
         if point is None or not set(device.control_variables).issubset(point):
             raise PyAMLException(f"{device.name}: model_operating_point must include every configured control variable")
         mode = None
-        if device.control_mode is not None:
+        if device.control_mode is not None or (selection is not None and point.mode is not None):
             if point.mode is None:
                 raise PyAMLException(f"{device.name}: model_operating_point must include mode")
-            mode = RWInsertionDeviceMode(device.name, point.mode)
+            mode = RWInsertionDeviceMode(
+                device.name, (lambda: str(selection.point["mode"])) if selection is not None else point.mode
+            )
         control_variables = {}
         for name, definition in device._control_variable_definitions.items():
             value = point[name]
             if not isinstance(value, (int, float)):
                 raise PyAMLException(f"{device.name}.{name}: numeric model reference is required")
             control_variables[name] = RWInsertionDeviceControlVariable(
-                f"{device.name}.{name}", float(value), definition["unit"]
+                f"{device.name}.{name}",
+                (lambda name=name: float(selection.point[name])) if selection is not None else float(value),
+                definition["unit"],
             )
         enabled = RWInsertionDeviceEnabled(device.name, kickmaps)
         model_maps = tuple(getattr(element, "Filename_in", None) for element in kickmaps)
-        self.insertion_device.add(device.attach(self, control_variables, enabled=enabled, mode=mode, model_maps=model_maps))
+        self.insertion_device.add(
+            device.attach(
+                self, control_variables, enabled=enabled, mode=mode, model_maps=model_maps, working_point_selection=selection
+            )
+        )
 
     def _fill_magnet(self, magnet: Magnet) -> None:
         current = (
