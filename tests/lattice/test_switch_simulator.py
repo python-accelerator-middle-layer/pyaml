@@ -122,7 +122,7 @@ def test_accelerator_configuration_keeps_live_and_simulated_state_separate(
         "simulators": [{"type": "pyaml.lattice.simulator", "name": "design", "lattice": str(ebs_lattice_file)}],
         "devices": [
             {"class": "pyaml.common.switch_element.SwitchElement", "name": "SOFB", "device": device_name},
-            {"type": "pyaml.diagnostics.bpm.bpm", "name": "BPM_C04-01"},
+            {"type": "pyaml.diagnostics.bpm", "name": "BPM_C04-01"},
         ],
     }
     config_path = tmp_path / "switch.yaml"
