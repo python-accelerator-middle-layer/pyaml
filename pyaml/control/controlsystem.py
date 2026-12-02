@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 from pyaml.diagnostics.bpm import BPM
 
-from ..common.abstract import RWMapper
+from ..common.abstract import ReadWriteFloatScalar, RWMapper
 from ..common.abstract_aggregator import ScalarAggregator
 from ..common.exception import PyAMLConfigException, PyAMLException
 from ..common.holders.element_holder import ElementHolder
@@ -31,6 +31,9 @@ from ..control.abstract_impl import (
     RWBpmTiltScalar,
     RWHardwareArray,
     RWHardwareScalar,
+    RWInsertionDeviceControlVariable,
+    RWInsertionDeviceEnabled,
+    RWInsertionDeviceMode,
     RWRFFrequencyScalar,
     RWRFPhaseScalar,
     RWRFVoltageScalar,
@@ -40,6 +43,7 @@ from ..control.abstract_impl import (
 )
 from ..diagnostics.atune_monitor import ABetatronTuneMonitor
 from ..diagnostics.tune_monitor import BetatronTuneMonitor
+from ..insertion_device import InsertionDevice
 from ..magnet.cfm_magnet import CombinedFunctionMagnet
 from ..magnet.magnet import Magnet
 from ..magnet.serialized_magnet import SerializedMagnets
@@ -281,6 +285,25 @@ class ControlSystem(ElementHolder, metaclass=ABCMeta):
             aggh.add_devices(devs[0])
             aggv.add_devices(devs[1])
         return [agg, aggh, aggv]
+
+    def _fill_insertion_device(self, device: InsertionDevice) -> None:
+        """Bind named control variables and optional controls through backend references."""
+        control_variables: dict[str, RWInsertionDeviceControlVariable | None] = {}
+        for name, definition in device._control_variable_definitions.items():
+            if "backend" not in definition:
+                control_variables[name] = None
+                continue
+            backend = self.get_device_access(definition["backend"])
+            moving = (
+                RWBooleanScalar(self.get_device_access(definition["movement_flag"])) if "movement_flag" in definition else None
+            )
+            control_variables[name] = RWInsertionDeviceControlVariable(backend, definition["unit"], moving)
+        flags = {name: RWBooleanScalar(self.get_device_access(ref)) for name, ref in device.flag_references.items()}
+        mode = RWInsertionDeviceMode(self.get_device_access(device.control_mode)) if device.control_mode is not None else None
+        enabled = RWInsertionDeviceEnabled(
+            device.name, control_variables, device.model_operating_point, device.disabled_operating_point, mode
+        )
+        self.insertion_device.add(device.attach(self, control_variables, enabled=enabled, flags=flags, mode=mode))
 
     def _fill_magnet(self, magnet: Magnet) -> None:
         device = self.get_si_device_access(magnet.model.get_device_names()[0], _hardware_unit(magnet.model))

@@ -27,6 +27,20 @@ class RWBooleanScalar(metaclass=ABCMeta):
         pass
 
 
+class RWInsertionDeviceMode(metaclass=ABCMeta):
+    """Define the optional mode interface shared by live and design accessors."""
+
+    @abstractmethod
+    def get(self) -> str:
+        """Return the mode."""
+        pass
+
+    @abstractmethod
+    def set(self, value: str) -> None:
+        """Request a mode."""
+        pass
+
+
 # Float ----------------------------------------------------------------
 
 
