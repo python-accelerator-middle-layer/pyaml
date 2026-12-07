@@ -41,8 +41,8 @@ def test_arrays(install_test_package):
     assert np.abs(o[2] - 3.62695844e-05) < 1e-10
     assert np.abs(o[3] + 5.97692290e-06) < 1e-10
 
-    sr.design.magnet.get_array("HCORR").strengths.set([0.000010, -0.000008])
-    sr.design.magnet.get_array("VCORR").strengths.set([0.000015, -0.000017])
+    sr.design.magnet.get_array("HCORR").strength.set([0.000010, -0.000008])
+    sr.design.magnet.get_array("VCORR").strength.set([0.000015, -0.000017])
 
     o, _ = sr.design.get_lattice().find_orbit()
     assert np.abs(o[0] - 1.60555804e-04) < 1e-10
@@ -71,18 +71,18 @@ def test_arrays(install_test_package):
     assert sr.live.magnet.get("SH1A-C02-H").model == sr.live.magnet.get("SH1A-C02-V").model
 
     # Using aggregators
-    sr.live.magnet.get_array("HCORR").strengths.set([0.000010, -0.000008])
-    ps1 = sr.live.combined_function_magnet.get("SH1A-C01").hardwares.get()
-    ps2 = sr.live.combined_function_magnet.get("SH1A-C02").hardwares.get()
+    sr.live.magnet.get_array("HCORR").strength.set([0.000010, -0.000008])
+    ps1 = sr.live.combined_function_magnet.get("SH1A-C01").hardware.get()
+    ps2 = sr.live.combined_function_magnet.get("SH1A-C02").hardware.get()
     assert np.abs(ps1[0] - 0.02956737880874648) < 1e-10
     assert np.abs(ps1[1] - 0) < 1e-10
     assert np.abs(ps1[2] - 0) < 1e-10
     assert np.abs(ps2[0] + 0.02365390304699716) < 1e-10
     assert np.abs(ps2[1] - 0) < 1e-10
     assert np.abs(ps2[2] - 0) < 1e-10
-    sr.live.magnet.get_array("VCORR").strengths.set([0.000015, -0.000017])
-    ps1 = sr.live.combined_function_magnet.get("SH1A-C01").hardwares.get()
-    ps2 = sr.live.combined_function_magnet.get("SH1A-C02").hardwares.get()
+    sr.live.magnet.get_array("VCORR").strength.set([0.000015, -0.000017])
+    ps1 = sr.live.combined_function_magnet.get("SH1A-C01").hardware.get()
+    ps2 = sr.live.combined_function_magnet.get("SH1A-C02").hardware.get()
     assert np.abs(ps1[0] - 0.02956737880874648) < 1e-10
     assert np.abs(ps1[1] + 0.058240333933172066) < 1e-10
     assert np.abs(ps1[2] - 0.05601656539392866) < 1e-10
@@ -90,7 +90,7 @@ def test_arrays(install_test_package):
     assert np.abs(ps2[1] - 0.06600571179092833) < 1e-10
     assert np.abs(ps2[2] + 0.0634854407797858) < 1e-10
 
-    strHV = sr.live.magnet.get_array("HVCORR").strengths.get()
+    strHV = sr.live.magnet.get_array("HVCORR").strength.get()
     assert np.abs(strHV[0] - 0.000010) < 1e-10
     assert np.abs(strHV[1] + 0.000008) < 1e-10
     assert np.abs(strHV[2] - 0.000015) < 1e-10
@@ -99,10 +99,10 @@ def test_arrays(install_test_package):
     # Reset to 0
     ma = importlib.import_module("tango.pyaml.multi_attribute")
     ma.LAST_NB_WRITTEN = 0  # Total number of setpoints done by multi_attribute
-    sr.live.magnet.get_array("HVCORR").strengths.set(0.0)
+    sr.live.magnet.get_array("HVCORR").strength.set(0.0)
     assert ma.LAST_NB_WRITTEN == 6  # 6 power supply setpoints are needed
-    ps1 = sr.live.combined_function_magnet.get("SH1A-C01").hardwares.get()
-    ps2 = sr.live.combined_function_magnet.get("SH1A-C02").hardwares.get()
+    ps1 = sr.live.combined_function_magnet.get("SH1A-C01").hardware.get()
+    ps2 = sr.live.combined_function_magnet.get("SH1A-C02").hardware.get()
     assert np.abs(ps1[0]) < 1e-10
     assert np.abs(ps1[1]) < 1e-10
     assert np.abs(ps1[2]) < 1e-10
@@ -115,9 +115,9 @@ def test_arrays(install_test_package):
     for m in sr.live.magnet.get_array("HVCORR"):
         mags.append(m)
     array = MagnetArray("HVCOOR_noagg", mags, use_aggregator=False)
-    array.strengths.set([0.000010, -0.000008, 0.000015, -0.000017])
-    ps1 = sr.live.combined_function_magnet.get("SH1A-C01").hardwares.get()
-    ps2 = sr.live.combined_function_magnet.get("SH1A-C02").hardwares.get()
+    array.strength.set([0.000010, -0.000008, 0.000015, -0.000017])
+    ps1 = sr.live.combined_function_magnet.get("SH1A-C01").hardware.get()
+    ps2 = sr.live.combined_function_magnet.get("SH1A-C02").hardware.get()
     assert np.abs(ps1[0] - 0.02956737880874648) < 1e-10
     assert np.abs(ps1[1] + 0.058240333933172066) < 1e-10
     assert np.abs(ps1[2] - 0.05601656539392866) < 1e-10
@@ -179,7 +179,7 @@ def test_arrays(install_test_package):
     assert len(allBpms) == 2
 
     cfm = sr.design.combined_function_magnet.get_array("CFM")
-    strHVSQ = cfm.strengths.get()
+    strHVSQ = cfm.strength.get()
     assert np.abs(strHVSQ[0] - 0.000010) < 1e-10  # H
     assert np.abs(strHVSQ[1] - 0.000015) < 1e-10  # V
     assert np.abs(strHVSQ[2] + 0.0) < 1e-10  # SQ
@@ -187,7 +187,7 @@ def test_arrays(install_test_package):
     assert np.abs(strHVSQ[4] + 0.000017) < 1e-10  # V
     assert np.abs(strHVSQ[5] + 0.0) < 1e-10  # SQ
 
-    strHVSQu = cfm.strengths.unit()
+    strHVSQu = cfm.strength.unit()
     assert strHVSQu[0] == "rad"
     assert strHVSQu[1] == "rad"
     assert strHVSQu[2] == "1/m"
@@ -195,8 +195,8 @@ def test_arrays(install_test_package):
     assert strHVSQu[4] == "rad"
     assert strHVSQu[5] == "1/m"
 
-    cfm.strengths.set([0.000010, 0.000015, 1e-6, -0.000008, -0.000017, 1e-6])
-    strHVSQ = cfm.strengths.get()
+    cfm.strength.set([0.000010, 0.000015, 1e-6, -0.000008, -0.000017, 1e-6])
+    strHVSQ = cfm.strength.get()
     assert np.abs(strHVSQ[0] - 0.000010) < 1e-10  # H
     assert np.abs(strHVSQ[1] - 0.000015) < 1e-10  # V
     assert np.abs(strHVSQ[2] - 1.0e-6) < 1e-10  # SQ
@@ -227,7 +227,7 @@ def test_arrays(install_test_package):
     # Empty arrays
     emptyMag = Magnet(name="EmptyMag", elements=[])
     emptyMag.fill_array(sr.design)  # Attach the array
-    v = sr.design.magnet.get_array("EmptyMag").strengths.get()  # Ensure good attach
+    v = sr.design.magnet.get_array("EmptyMag").strength.get()  # Ensure good attach
     assert np.shape(v) == (0,)
 
     emptyBPM = BPM(name="emptyBPM", elements=[])
@@ -237,7 +237,7 @@ def test_arrays(install_test_package):
 
     emptyCFM = CombinedFunctionMagnet(name="emptyCFM", elements=[])
     emptyCFM.fill_array(sr.design)  # Attach the array
-    v = sr.design.combined_function_magnet.get_array("emptyCFM").strengths.get()  # Ensure good attach
+    v = sr.design.combined_function_magnet.get_array("emptyCFM").strength.get()  # Ensure good attach
     assert np.shape(v) == (0,)
 
 
@@ -253,11 +253,11 @@ def test_deprecated_serialized_magnet_array_config_builds_a_magnet_array(sr_file
         sr: Accelerator = Accelerator.load(sr_file, include_locations=False, ignore_external=True)
     the_serie = sr.design.magnet.get_array("series")
     assert isinstance(the_serie, MagnetArray)
-    strength = the_serie.strengths.get()
+    strength = the_serie.strength.get()
     assert len(strength) == 1
     print(strength)
-    the_serie.strengths.set([0.000010])
-    hardwares = the_serie.hardwares.get()
+    the_serie.strength.set([0.000010])
+    hardwares = the_serie.hardware.get()
     assert len(hardwares) == 1
     print(hardwares)
-    the_serie.hardwares.set([10])
+    the_serie.hardware.set([10])

@@ -208,8 +208,8 @@ class Chromaticity(TuningTool, DynamicValidation):
         wait_time : float
             Delay in seconds after changing sextupole strengths.
         """
-        strengths = self.sextupoles.strengths.get()
+        strengths = self.sextupoles.strength.get()
         strengths += self.correct(dchroma)
-        self.sextupoles.strengths.set(strengths)
+        self.sextupoles.strength.set(strengths)
         time.sleep(wait_time)
         self._setpoint += dchroma

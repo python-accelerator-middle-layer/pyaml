@@ -33,11 +33,11 @@ def test_tune():
     print(correctionmat)
 
     # Correct tune
-    strs = quadForTuneDesign.strengths.get()
+    strs = quadForTuneDesign.strength.get()
     print(len(strs))
     print(strs)
     strs += np.matmul(correctionmat, [0.1, 0.05])  # Ask for correction [dqx,dqy]
-    quadForTuneDesign.strengths.set(strs)
+    quadForTuneDesign.strength.set(strs)
     newTune = tune_monitor.tune.get()
     diffTune = newTune - tune
 
@@ -48,6 +48,6 @@ def test_tune():
     if False:
         # Correct the tune on live (need a Virutal Accelerator)
         quadForTuneLive = sr.live.magnet.get_array("QForTune")
-        strs = quadForTuneLive.strengths.get()
+        strs = quadForTuneLive.strength.get()
         strs += np.matmul(correctionmat, [0.1, 0.05])  # Ask for correction [dqx,dqy]
-        quadForTuneLive.strengths.set(strs)
+        quadForTuneLive.strength.set(strs)

@@ -73,7 +73,7 @@ def test_epics_twin_reads_all_declared_magnetic_strengths():
 
     for magnet in combined_function_magnets:
         try:
-            values = np.asarray(magnet.strengths.get(), dtype=float)
+            values = np.asarray(magnet.strength.get(), dtype=float)
         except Exception as exc:  # noqa: BLE001 - report all unavailable PVs at once.
             failures.append(f"{magnet.get_name()}: {type(exc).__name__}: {exc}")
             continue

@@ -77,7 +77,7 @@ def test_dt4acc_twin_reads_all_declared_magnetic_strengths(config_key: str):
 
     for magnet in combined_function_magnets:
         try:
-            values = np.asarray(magnet.strengths.get(), dtype=float)
+            values = np.asarray(magnet.strength.get(), dtype=float)
         except Exception as exc:  # noqa: BLE001 - report all unavailable Tango attributes at once.
             failures.append(f"{magnet.get_name()}: {type(exc).__name__}: {exc}")
             continue
@@ -116,13 +116,13 @@ def deactivated_test_orbit_correction(config_key: str):
         std_kick = 1e-6
         hcorr = control_mode.magnet.get_array("hcorrectors")
         vcorr = control_mode.magnet.get_array("vcorrectors")
-        print(f"HCORR={hcorr.strengths.get()}")
-        print(f"VCORR={vcorr.strengths.get()}")
+        print(f"HCORR={hcorr.strength.get()}")
+        print(f"VCORR={vcorr.strength.get()}")
         ref_h, ref_v = bpms.positions.get().T
         reference = np.concat((ref_h, ref_v))
         # mangle orbit
-        hcorr.strengths.set(hcorr.strengths.get() + std_kick * np.random.normal(size=len(hcorr)))
-        vcorr.strengths.set(vcorr.strengths.get() + std_kick * np.random.normal(size=len(vcorr)))
+        hcorr.strength.set(hcorr.strength.get() + std_kick * np.random.normal(size=len(hcorr)))
+        vcorr.strength.set(vcorr.strength.get() + std_kick * np.random.normal(size=len(vcorr)))
         positions_bc = bpms.positions.get()
         std_bc = np.std(positions_bc, axis=0)
         print(f"R.m.s. orbit before correction H: {1e6 * std_bc[0]: .1f} µm, V: {1e6 * std_bc[1]: .1f} µm.")

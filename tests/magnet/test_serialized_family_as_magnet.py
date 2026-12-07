@@ -101,8 +101,8 @@ def test_family_magnets_is_a_magnet_array_of_the_series(install_test_package, mo
     assert family.magnets.get_name() == "QF1A"
     assert family.magnets.names() == family.names()
 
-    # It reads the strength of each magnet, like family.strengths
-    assert np.allclose(family.magnets.strengths.get(), family.strengths.get())
+    # It reads the strength of each magnet of the series
+    assert np.allclose(family.magnets.strength.get(), [m.strength.get() for m in family])
 
 
 def test_configured_family_iterates_on_its_virtual_magnets():
@@ -264,9 +264,9 @@ def test_array_reads_the_average_strength_of_each_family(install_test_package, m
     array = holder.magnet.get_array("ARRAY")
 
     # One value per element: the average strength of each family, the strength of the quadrupole
-    assert np.allclose(array.strengths.get(), [qf1a.strength.get(), qd2a.strength.get(), quad.strength.get()])
+    assert np.allclose(array.strength.get(), [qf1a.strength.get(), qd2a.strength.get(), quad.strength.get()])
     # One current per element: the current of each power supply
-    assert np.allclose(array.hardwares.get(), [80.0, 20.0, 50.0])
+    assert np.allclose(array.hardware.get(), [80.0, 20.0, 50.0])
 
 
 @pytest.mark.parametrize("mode", MODES)
@@ -282,15 +282,15 @@ def test_array_writes_each_family_like_its_own_strength(install_test_package, mo
 
     # Ask for new strengths: each family gets the current giving this average strength,
     # exactly as family.strength.set() would do
-    requested = array.strengths.get() * 1.01
+    requested = array.strength.get() * 1.01
     expected_qf1a = qf1a.strength.hardware_from_strength(requested[0], qf1a.hardware.get())
     expected_qd2a = qd2a.strength.hardware_from_strength(requested[1], qd2a.hardware.get())
-    array.strengths.set(requested)
+    array.strength.set(requested)
 
     assert qf1a.hardware.get() == pytest.approx(expected_qf1a)
     assert qd2a.hardware.get() == pytest.approx(expected_qd2a)
     assert quad.strength.get() == pytest.approx(requested[2])
-    assert np.allclose(array.strengths.get(), requested)
+    assert np.allclose(array.strength.get(), requested)
 
 
 @pytest.mark.parametrize("mode", MODES)
@@ -306,7 +306,7 @@ def test_array_set_of_get_does_not_change_the_machine(install_test_package, mode
     array = holder.magnet.get_array("ARRAY")
 
     # Writing back what was read keeps every power supply where it was
-    array.strengths.set(array.strengths.get())
+    array.strength.set(array.strength.get())
 
     assert qf1a.hardware.get() == pytest.approx(80.0)
     assert qd2a.hardware.get() == pytest.approx(20.0)
@@ -335,9 +335,9 @@ def test_family_mixing_functions_has_no_average_strength_in_an_array():
     array = sr.design.magnet.get_array("ARRAY")
 
     # Its current is defined, its average strength is not
-    assert len(array.hardwares.get()) == 1
+    assert len(array.hardware.get()) == 1
     with pytest.raises(PyAMLException, match="mixing magnet functions"):
-        array.strengths.get()
+        array.strength.get()
 
 
 # ---------------------------------------------------------------------------

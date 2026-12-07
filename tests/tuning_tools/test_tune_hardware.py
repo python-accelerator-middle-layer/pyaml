@@ -30,11 +30,11 @@ def test_tune():
     correctionmat = np.linalg.pinv(tunemat.T)
 
     # Correct tune
-    currents = quadForTuneDesign.hardwares.get()
+    currents = quadForTuneDesign.hardware.get()
     currents += np.matmul(correctionmat, [0.1, 0.05])  # Ask for correction [dqx,dqy]
-    quadForTuneDesign.hardwares.set(currents)
+    quadForTuneDesign.hardware.set(currents)
     newTune = tune_monitor.tune.get()
-    units = quadForTuneDesign.hardwares.unit()
+    units = quadForTuneDesign.hardware.unit()
     diffTune = newTune - tune
     assert np.abs(diffTune[0] - 0.1) < 1e-3
     assert np.abs(diffTune[1] - 0.05) < 1.1e-3

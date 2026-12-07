@@ -52,7 +52,7 @@ class RWMagnetStrengths(ReadWriteFloatArray):
         r = np.zeros(self.__nb)
         idx = 0
         for m in self.__magnets:
-            r[idx : idx + m.nb_multipole()] = m.strengths.get()
+            r[idx : idx + m.nb_multipole()] = m.strength.get()
             idx += m.nb_multipole()
         return r
 
@@ -69,7 +69,7 @@ class RWMagnetStrengths(ReadWriteFloatArray):
         nvalue = np.ones(self.__nb) * value if isinstance(value, float) else value
         idx = 0
         for m in self.__magnets:
-            m.strengths.set(nvalue[idx : idx + m.nb_multipole()])
+            m.strength.set(nvalue[idx : idx + m.nb_multipole()])
             idx += m.nb_multipole()
 
     # Sets the values and waits that the read values reach their setpoint
@@ -94,7 +94,7 @@ class RWMagnetStrengths(ReadWriteFloatArray):
         """Return the pyAML unit for this quantity, i.e. returned by get() and expected by set()."""
         units = []
         for m in self.__magnets:
-            units.extend(per_value_units(m.strengths.unit(), len(m.model.get_strength_units())))
+            units.extend(per_value_units(m.strength.unit(), len(m.model.get_strength_units())))
         return common_unit(units)
 
 
@@ -137,7 +137,7 @@ class RWMagnetHardwares(ReadWriteFloatArray):
         r = np.zeros(self.__nb)
         idx = 0
         for m in self.__magnets:
-            r[idx : idx + m.nb_multipole()] = m.hardwares.get()
+            r[idx : idx + m.nb_multipole()] = m.hardware.get()
             idx += m.nb_multipole()
         return r
 
@@ -154,7 +154,7 @@ class RWMagnetHardwares(ReadWriteFloatArray):
         nvalue = np.ones(self.__nb) * value if isinstance(value, float) else value
         idx = 0
         for m in self.__magnets:
-            m.hardwares.set(nvalue[idx : idx + m.nb_multipole()])
+            m.hardware.set(nvalue[idx : idx + m.nb_multipole()])
             idx += m.nb_multipole()
 
     # Sets the values and waits that the read values reach their setpoint
@@ -179,14 +179,14 @@ class RWMagnetHardwares(ReadWriteFloatArray):
         """Return the pyAML unit for this quantity, i.e. returned by get() and expected by set()."""
         units = []
         for m in self.__magnets:
-            units.extend(per_value_units(m.hardwares.unit(), len(m.model.get_hardware_units())))
+            units.extend(per_value_units(m.hardware.unit(), len(m.model.get_hardware_units())))
         return common_unit(units)
 
     def control_system_unit(self) -> str | list[str | None] | None:
         """Return the control-system unit for this quantity."""
         units = []
         for m in self.__magnets:
-            units.extend(per_value_units(m.hardwares.control_system_unit(), len(m.model.get_hardware_units())))
+            units.extend(per_value_units(m.hardware.control_system_unit(), len(m.model.get_hardware_units())))
         return common_unit(units)
 
 
@@ -207,9 +207,9 @@ class CombinedFunctionMagnetArray(ElementArray):
 
     Attributes
     ----------
-    strengths
+    strength
         Give access to strength of each magnet of this array
-    hardwares
+    hardware
         Give access to hardware value of each magnet of this array
     """
 
@@ -231,14 +231,14 @@ class CombinedFunctionMagnetArray(ElementArray):
             raise (PyAMLException("Aggregator not implemented for CombinedFunctionMagnetArray"))
 
     @property
-    def strengths(self) -> RWMagnetStrengths:
+    def strength(self) -> RWMagnetStrengths:
         """
         Give access to strength of each magnet of this array
         """
         return self.__rwstrengths
 
     @property
-    def hardwares(self) -> RWMagnetHardwares:
+    def hardware(self) -> RWMagnetHardwares:
         """
         Give access to hardware value of each magnet of this array
         """

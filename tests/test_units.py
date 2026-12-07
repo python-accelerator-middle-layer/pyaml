@@ -311,9 +311,9 @@ def test_quantities_on_control_system(install_test_package):
 
     # Arrays and aggregators
     quads = sr.live.magnet.get_array("QUADS")
-    quads.hardwares.set(np.array([1.0, 3.0]) * ureg.A)
+    quads.hardware.set(np.array([1.0, 3.0]) * ureg.A)
     assert [get_attribute("sr/test/ps/q1"), get_attribute("sr/test/ps/q2")] == pytest.approx([1000.0, 3000.0])
-    assert np.allclose(quads.hardwares.get(quantity=True).to("mA").magnitude, [1000.0, 3000.0])
+    assert np.allclose(quads.hardware.get(quantity=True).to("mA").magnitude, [1000.0, 3000.0])
     agg = sr.live.create_magnet_strength_aggregator(list(quads))
     agg.set(np.array([0.01, 0.02]) / ureg.m)
     assert [m.strength.get() for m in quads] == pytest.approx([0.01, 0.02])
@@ -349,12 +349,12 @@ def test_magnet_device_unit_is_converted_to_model_hardware_unit(install_test_pac
 
     # Strength aggregator (grouped access) is consistent with element access
     quads = sr.live.magnet.get_array("QUADS")
-    strengths = quads.strengths.get()
+    strengths = quads.strength.get()
     assert strengths[0] == pytest.approx(q1.strength.get())
-    quads.strengths.set(strengths * 2)
+    quads.strength.set(strengths * 2)
     assert get_attribute("sr/test/ps/q1") == pytest.approx(10000.0)
     assert get_attribute("sr/test/ps/q2") == pytest.approx(14000.0)
-    assert np.allclose(quads.hardwares.get(), [10.0, 14.0])
+    assert np.allclose(quads.hardware.get(), [10.0, 14.0])
 
 
 @TANGO
@@ -465,8 +465,8 @@ def test_accessors_report_control_system_unit(install_test_package):
     assert q1.strength.control_system_unit() == q1.strength.unit()  # No device holds a strength
 
     quads = sr.live.magnet.get_array("QUADS")
-    assert quads.hardwares.control_system_unit() == "mA"
-    assert quads.strengths.control_system_unit() == quads.strengths.unit()
+    assert quads.hardware.control_system_unit() == "mA"
+    assert quads.strength.control_system_unit() == quads.strength.unit()
 
     bpms = sr.live.diagnostic.bpm.get_array("BPM")
     assert bpms.positions.control_system_unit() == "mm"
@@ -510,9 +510,9 @@ def _check_units(acc):
 def test_units_of_simulator_accessors():
     sr = Accelerator.load("tests/config/sr_serialized_magnets.yaml", ignore_external=True)
     series = sr.design.magnet.get_array("QForTune")
-    _check_units(series.strengths)
-    _check_units(series.hardwares)
-    assert series.strengths.unit() == "1/m"  # Declared as m-1, reported in canonical form
+    _check_units(series.strength)
+    _check_units(series.hardware)
+    assert series.strength.unit() == "1/m"  # Declared as m-1, reported in canonical form
 
     sr = Accelerator.load("tests/config/EBSOrbit.yaml", ignore_external=True)
     bpms = sr.design.diagnostic.bpm.get_array("BPM")
@@ -526,8 +526,8 @@ def test_units_of_control_system_accessors(install_test_package):
     sr = Accelerator.from_dict(_config())
     bpms = sr.live.diagnostic.bpm.get_array("BPM")
     quads = sr.live.magnet.get_array("QUADS")
-    assert quads.strengths.unit() == "1/m"  # Q1 in 1/m and Q2 in m-1 share one unit
-    accessors = [bpms.positions, bpms.h, bpms.v, quads.hardwares, quads.strengths]
+    assert quads.strength.unit() == "1/m"  # Q1 in 1/m and Q2 in m-1 share one unit
+    accessors = [bpms.positions, bpms.h, bpms.v, quads.hardware, quads.strength]
     accessors += [sr.live.create_magnet_strength_aggregator(list(quads))]
     accessors += sr.live.create_bpm_aggregators(list(bpms))
     for acc in accessors:
