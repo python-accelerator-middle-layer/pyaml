@@ -124,7 +124,8 @@ class SerializedMagnetHolder(GenericHolder[SerializedMagnets, MagnetArray]):
     A serialized family is a magnet, so it has no array store of its own:
     configured arrays are shared with ``holder.magnet`` and :meth:`get_array`
     with a name looks them up there. :meth:`get_array` without a name returns
-    every family.
+    every family. :meth:`add_array` is the same as ``holder.magnet.add_array``:
+    it accepts any magnet and applies the same serialized family checks.
 
     Examples
     --------
@@ -143,6 +144,19 @@ class SerializedMagnetHolder(GenericHolder[SerializedMagnets, MagnetArray]):
             MagnetArray,
             "Serialized magnet",
         )
+
+    def add_array(self, array_name: str, element_names: list[str]):
+        """
+        Create and register a magnet array, like ``holder.magnet.add_array``.
+
+        Parameters
+        ----------
+        array_name : str
+            Name under which to store the array.
+        element_names : list[str]
+            Names of magnets or serialized families to include, in array order.
+        """
+        self._peer.magnet.add_array(array_name, element_names)
 
 
 class BPMHolder(GenericHolder[BPM, BPMArray]):

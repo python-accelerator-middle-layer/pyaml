@@ -74,7 +74,7 @@ class ElementHolder(metaclass=ABCMeta):
         Create aggregate BPM position interfaces.
     find_elements(filter)
         Find element names matching a literal, wildcard, or regular expression.
-    fill_element_array(arrayName, elementNames)
+    add_array(array_name, element_names)
         Create and register a generic element array.
     add_element(element)
         Add an element to the global element store.
@@ -560,20 +560,20 @@ class ElementHolder(metaclass=ABCMeta):
             return elements._typed_array(list(elements)[key])
         raise TypeError("ElementHolder keys must be integers, slices, strings, or lists/tuples of strings")
 
-    def fill_element_array(self, arrayName: str, elementNames: list[str]):
+    def add_array(self, array_name: str, element_names: list[str]):
         """
         Create and register a generic element array.
 
         Parameters
         ----------
-        arrayName : str
+        array_name : str
             Name under which the new array is registered.
-        elementNames : list[str]
+        element_names : list[str]
             Names of the elements to gather into the array, in the order they should appear.
         """
         self._fill_array(
-            arrayName,
-            elementNames,
+            array_name,
+            element_names,
             self._get_element,
             ElementArray,
             self._ELEMENT_ARRAYS,
