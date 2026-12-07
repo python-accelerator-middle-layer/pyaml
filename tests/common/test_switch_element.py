@@ -55,7 +55,7 @@ def test_unsupported_holder_raises_without_new_abstract_requirement(switch):
     with pytest.raises(PyAMLException, match="DispatchHolder does not support switch element SOFB"):
         holder.fill_device([switch])
 
-    assert holder.get().names() == []
+    assert holder.get_array().names() == []
 
 
 @pytest.mark.parametrize(
