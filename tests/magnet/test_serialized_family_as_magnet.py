@@ -194,6 +194,22 @@ def test_excluding_a_magnet_of_a_family_in_the_array_raises(install_test_package
 
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("install_test_package", TANGO_DUMMY, indirect=True)
+def test_serialized_magnet_add_array_behaves_like_magnet_add_array(install_test_package, mode):
+    holder = load(mode)
+
+    # The same series check as holder.magnet.add_array
+    with pytest.raises(PyAMLException, match="QF1A-C05 cannot be excluded, it is driven by QF1A"):
+        holder.serialized_magnet.add_array("ARRAY", ["QF1A", "~QF1A-C05"])
+
+    # A magnet with its own power supply is accepted next to a family
+    holder.serialized_magnet.add_array("ARRAY", ["QF1A", "QF1E-C04"])
+
+    # The array is stored with the other magnet arrays
+    assert holder.magnet.get_array("ARRAY").names() == ["QF1A", "QF1E-C04"]
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("install_test_package", TANGO_DUMMY, indirect=True)
 def test_lone_exclusion_gives_an_empty_array(install_test_package, mode):
     holder = load(mode)
 

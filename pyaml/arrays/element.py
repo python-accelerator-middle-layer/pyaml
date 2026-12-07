@@ -74,4 +74,4 @@ class Element(ArrayConfig, DynamicValidation):
         holder : ElementHolder
             The element holder to populate with element array
         """
-        holder.fill_element_array(self._name, self._elements)
+        holder.add_array(self._name, self._elements)
