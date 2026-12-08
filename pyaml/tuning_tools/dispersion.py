@@ -91,7 +91,7 @@ class Dispersion(MeasurementTool, DynamicValidation):
     def bpms(self) -> "BPMArray":
         """Return the BPM array used for orbit readback."""
         self.check_peer()
-        return self.peer.diagnostic.bpms.get(self.bpm_array_name)
+        return self.peer.diagnostic.bpm.get_array(self.bpm_array_name)
 
     @property
     def rf_plant(self) -> "RFPlant":
@@ -180,7 +180,7 @@ class Dispersion(MeasurementTool, DynamicValidation):
         dispersion_data = measurement.dispersion_data
         # contains also pre-processed data
 
-        # dispersion_data.output_names = self.element_holder.get_bpms(
+        # dispersion_data.output_names = self.element_holder.diagnostic.bpm.get_array(
         #     self.bpm_array_name
         # ).names()
         self.latest_measurement.update(dispersion_data.model_dump())

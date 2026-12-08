@@ -172,7 +172,7 @@ class BBA(MeasurementTool, DynamicValidation):
     def bpms(self) -> "BPMArray":
         """Return the BPM array used for the measurement."""
         self.check_peer()
-        return self.peer.diagnostic.bpms.get(self.bpm_array_name)
+        return self.peer.diagnostic.bpm.get_array(self.bpm_array_name)
 
     @property
     def bpm(self) -> "BPM":
@@ -219,7 +219,7 @@ class BBA(MeasurementTool, DynamicValidation):
             bba = SR.tool.get("BBA-BPM_C04-04")
 
             # Add a misalignement
-            SR.get_bpm("BPM_C04-04").offset.set([20e-6,-15e-6])
+            SR.diagnostic.bpm.get("BPM_C04-04").offset.set([20e-6,-15e-6])
 
             bba.measure(plane="H")
             print(f"HOffset: {bba.h_offset()}")

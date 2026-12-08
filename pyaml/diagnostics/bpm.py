@@ -3,7 +3,7 @@
 import copy
 from typing import TYPE_CHECKING, Self
 
-from pyaml.common.abstract import ReadFloatArray, ReadWriteFloatArray, ReadWriteFloatScalar
+from pyaml.common.abstract import ReadFloatArray, ReadWriteFloatArray, ReadWriteFloatScalar, RMapper
 from pyaml.common.element import Element, __pyaml_repr__
 from pyaml.common.exception import PyAMLException
 from pyaml.validation import DynamicValidation, register_schema
@@ -44,8 +44,12 @@ class BPM(Element, DynamicValidation):
 
     Attributes
     ----------
-    positions
+    position
         Read accessor for the horizontal and vertical beam positions, in metres.
+    h
+        Read accessor for the horizontal beam position, in metres.
+    v
+        Read accessor for the vertical beam position, in metres.
     offset
         Read/write accessor for the two calibration offsets, in metres.
     tilt
@@ -53,7 +57,7 @@ class BPM(Element, DynamicValidation):
 
     Methods
     -------
-    attach(peer, positions, offset, tilt)
+    attach(peer, position, offset, tilt)
         Attach BPM attributes to a peer.
     get_pos_devices()
         Return configured device keys used for position readback.
@@ -96,12 +100,12 @@ class BPM(Element, DynamicValidation):
         self.x_offset = x_offset
         self.y_offset = y_offset
         self.tilt_name = tilt
-        self._positions = None
+        self._position = None
         self._offset = None
         self._tilt = None
 
     @property
-    def positions(self) -> ReadFloatArray:
+    def position(self) -> ReadFloatArray:
         """
         Get the BPM position readings.
 
@@ -113,11 +117,45 @@ class BPM(Element, DynamicValidation):
         Raises
         ------
         PyAMLException
-            If positions have not been attached
+            If the position has not been attached
         """
-        if self._positions is None:
-            raise PyAMLException(f"{self.name} has no attached positions")
-        return self._positions
+        if self._position is None:
+            raise PyAMLException(f"{self.name} has no attached position")
+        return self._position
+
+    @property
+    def h(self) -> RMapper:
+        """
+        Get the horizontal BPM position reading.
+
+        Returns
+        -------
+        RMapper
+            Read-only horizontal position, the first value of :attr:`position`.
+
+        Raises
+        ------
+        PyAMLException
+            If the position has not been attached
+        """
+        return RMapper(self.position, 0)
+
+    @property
+    def v(self) -> RMapper:
+        """
+        Get the vertical BPM position reading.
+
+        Returns
+        -------
+        RMapper
+            Read-only vertical position, the second value of :attr:`position`.
+
+        Raises
+        ------
+        PyAMLException
+            If the position has not been attached
+        """
+        return RMapper(self.position, 1)
 
     @property
     def offset(self) -> ReadWriteFloatArray:
@@ -160,7 +198,7 @@ class BPM(Element, DynamicValidation):
     def attach(
         self,
         peer,
-        positions: ReadFloatArray,
+        position: ReadFloatArray,
         offset: ReadWriteFloatArray,
         tilt: ReadWriteFloatScalar,
     ) -> Self:
@@ -171,7 +209,7 @@ class BPM(Element, DynamicValidation):
         ----------
         peer : object
             Simulator or control-system peer.
-        positions : RBpmArray
+        position : RBpmArray
             Read-only horizontal and vertical position interface.
         offset : RWBpmOffsetArray
             Read/write horizontal and vertical offset interface.
@@ -183,10 +221,10 @@ class BPM(Element, DynamicValidation):
         Self
             Shallow copy of this BPM bound to ``peer`` and its interfaces.
         """
-        # Attach positions, offset and tilt attributes and returns a new
+        # Attach position, offset and tilt attributes and returns a new
         # reference
         obj = copy.copy(self)
-        obj._positions = positions
+        obj._position = position
         obj._offset = offset
         obj._tilt = tilt
         obj._peer = peer
@@ -232,4 +270,4 @@ class BPM(Element, DynamicValidation):
         """
         Implement the ``__repr__`` string.
         """
-        return __pyaml_repr__(self, exclude=["positions", "offset", "tilt"])
+        return __pyaml_repr__(self, exclude=["position", "h", "v", "offset", "tilt"])

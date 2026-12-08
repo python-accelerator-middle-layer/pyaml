@@ -12,7 +12,6 @@ from scipy.constants import speed_of_light
 from .. import PyAMLException
 from ..common import abstract
 from ..common.element import __pyaml_repr__
-from ..common.units import common_unit
 from ..configuration.factory import ELEMENT_REGISTRY
 from ..validation import DynamicValidation, register_schema
 from .function_mapping import function_map
@@ -237,182 +236,8 @@ class ReadWriteSerializedStrength(ReadWriteSerializedHardware):
         if not self._homogeneous:
             raise PyAMLException(
                 "A single strength is not defined for a serialized family mixing magnet functions, "
-                "use the strength of each magnet (family.strengths or magnet.strength)"
+                "use the strength of each magnet (family.magnets.strength or magnet.strength)"
             )
-
-
-class ReadWriteSerializedHardwareArray(abstract.ReadWriteFloatArray):
-    """
-    Read/write access to the hardware value of each magnet of a serialized-magnet family.
-
-    Every magnet of the series reads the hardware value ``I`` of the shared power supply.
-
-    Parameters
-    ----------
-    hardwares : list[abstract.ReadWriteFloatScalar]
-        Per-magnet hardware accessors. Writing one of them moves the whole series.
-    model : MagnetModel
-        Serialized magnet model used for units.
-
-    Methods
-    -------
-    get()
-        Return the hardware value of each magnet.
-    set(value)
-        Set the shared hardware value to the average of the requested values.
-    set_and_wait(value)
-        Set the hardware values and wait for convergence.
-    unit()
-        Return the pyAML unit for this quantity, i.e. returned by get() and expected by set().
-    control_system_unit()
-        Return the control-system unit for this quantity.
-    """
-
-    def __init__(self, hardwares: list[abstract.ReadWriteFloatScalar], model: MagnetModel):
-        """
-        Initialize a per-magnet hardware accessor for serialized magnets.
-        """
-        self._hardwares = hardwares
-        self._model = model
-
-    def get(self) -> np.ndarray:
-        """Return the hardware value of each magnet."""
-        return np.array([hardware.get() for hardware in self._hardwares])
-
-    def set(self, value: np.ndarray):
-        """
-        Set the shared hardware value to the average of the requested values.
-
-        Parameters
-        ----------
-        value : np.ndarray
-            Requested hardware value of each magnet, in declaration order.
-
-        Raises
-        ------
-        PyAMLException
-            If ``value`` is not a 1-D sequence holding one value per magnet. A single value for the whole series is
-            written with ``family.hardware``.
-        """
-        if np.ndim(value) != 1 or len(value) != len(self._hardwares):
-            raise PyAMLException(
-                f"One hardware value per magnet is expected ({len(self._hardwares)} values), got {np.shape(value)}"
-            )
-        self._hardwares[0].set(self._model.compute_hardware_from_hardwares(dict(enumerate(value))))
-
-    def set_and_wait(self, value: np.ndarray):
-        """
-        Set the hardware values and wait for convergence.
-
-        Parameters
-        ----------
-        value : np.ndarray
-            Requested hardware value of each magnet, in declaration order.
-
-        Raises
-        ------
-        NotImplementedError
-            Waiting for readback convergence is not implemented for this accessor.
-        """
-        raise NotImplementedError("Not implemented yet.")
-
-    def unit(self) -> str | list[str]:
-        """Return the pyAML unit for this quantity, i.e. returned by get() and expected by set()."""
-        return common_unit(self._model.get_hardware_units())
-
-    def control_system_unit(self) -> str | list[str | None] | None:
-        """Return the control-system unit for this quantity."""
-        return common_unit([hardware.control_system_unit() for hardware in self._hardwares])
-
-
-class ReadWriteSerializedStrengthArray(abstract.ReadWriteFloatArray):
-    """
-    Read/write access to the strength of each magnet of a serialized-magnet family.
-
-    Magnet ``i`` of the series has the strength ``k_i = f_i(I)``. Writing the strengths ``k_i`` sets the hardware
-    value ``I`` solving ``sum((f_i(I) - k_i) / span_i) == 0``, ``span_i`` being the signed strength range of magnet
-    ``i`` on the current range shared by all the excitation curves. It is exact when the requested strengths are
-    reachable with one hardware value, and every magnet weighs the same whatever its unit or polarity, so this works for
-    a series mixing magnet functions or polarities. On a plateau, the present hardware value is kept when it already
-    gives the requested strengths.
-
-    Parameters
-    ----------
-    strengths : list[abstract.ReadWriteFloatScalar]
-        Per-magnet strength accessors.
-    hardwares : list[abstract.ReadWriteFloatScalar]
-        Per-magnet hardware accessors. Writing one of them moves the whole series.
-    model : MagnetModel
-        Serialized magnet model converting between strengths and hardware value.
-
-    Methods
-    -------
-    get()
-        Return the strength of each magnet.
-    set(value)
-        Set the hardware value giving the requested strengths.
-    set_and_wait(value)
-        Set the strengths and wait for convergence.
-    unit()
-        Return the pyAML unit for this quantity, i.e. returned by get() and expected by set().
-    """
-
-    def __init__(
-        self,
-        strengths: list[abstract.ReadWriteFloatScalar],
-        hardwares: list[abstract.ReadWriteFloatScalar],
-        model: MagnetModel,
-    ):
-        """
-        Initialize a per-magnet strength accessor for serialized magnets.
-        """
-        self._strengths = strengths
-        self._hardwares = hardwares
-        self._model = model
-
-    def get(self) -> np.ndarray:
-        """Return the strength of each magnet."""
-        return np.array([strength.get() for strength in self._strengths])
-
-    def set(self, value: np.ndarray):
-        """
-        Set the hardware value giving the requested strengths.
-
-        Parameters
-        ----------
-        value : np.ndarray
-            Requested strength of each magnet, in declaration order.
-
-        Raises
-        ------
-        PyAMLException
-            If ``value`` is not a 1-D sequence holding one value per magnet.
-        """
-        if np.ndim(value) != 1 or len(value) != len(self._strengths):
-            raise PyAMLException(
-                f"One strength value per magnet is expected ({len(self._strengths)} values), got {np.shape(value)}"
-            )
-        self._hardwares[0].set(self._model.compute_hardware_from_strengths(value, self._hardwares[0].get()))
-
-    def set_and_wait(self, value: np.ndarray):
-        """
-        Set the strengths and wait for convergence.
-
-        Parameters
-        ----------
-        value : np.ndarray
-            Requested strength of each magnet, in declaration order.
-
-        Raises
-        ------
-        NotImplementedError
-            Waiting for readback convergence is not implemented for this accessor.
-        """
-        raise NotImplementedError("Not implemented yet.")
-
-    def unit(self) -> str | list[str]:
-        """Return the pyAML unit for this quantity, i.e. returned by get() and expected by set()."""
-        return common_unit(self._model.get_strength_units())
 
 
 @register_schema
@@ -453,12 +278,9 @@ class SerializedMagnets(Magnet, DynamicValidation):
         function.
     hardware
         Hardware value of the power supply shared by the series
-    strengths
-        Strength of each magnet of the series, in physics unit
-    hardwares
-        Hardware value of each magnet of the series
     magnets
-        :class:`~pyaml.arrays.magnet_array.MagnetArray` of the magnets of the series, named after the family
+        :class:`~pyaml.arrays.magnet_array.MagnetArray` of the magnets of the series, named after the family.
+        ``family.magnets.strength`` and ``family.magnets.hardware`` give one value per magnet.
     series_index
         Always ``None``: the family drives its whole series, not one of its magnets
 
@@ -494,16 +316,16 @@ class SerializedMagnets(Magnet, DynamicValidation):
     The series has a single degree of freedom, the power-supply hardware value ``I``.
     Magnet ``i`` has the strength ``k_i = f_i(I)``:
 
-    ====================== =============================== ==================================================
-    Accessor               ``get()``                       ``set(x)``
-    ====================== =============================== ==================================================
-    ``family.hardware``    ``I``                           write ``I = x``
-    ``family.strength``    ``sum(p_i * f_i(I)) / N``       solve ``sum(p_i * f_i(I)) / N = x`` for ``I``, write it
-    ``family.hardwares``   ``[I, ..., I]``                 write ``I = mean(x)``
-    ``family.strengths``   ``[f_1(I), ..., f_N(I)]``       solve ``sum((f_i(I) - x_i) / span_i) = 0``, write it
-    ``magnet[i].hardware`` ``I``                           write ``I = x``, all the magnets follow
-    ``magnet[i].strength`` ``k_i = f_i(I)``                solve ``f_i(I) = x``, write it, the others follow
-    ====================== =============================== ==================================================
+    ============================ =============================== ==================================================
+    Accessor                     ``get()``                       ``set(x)``
+    ============================ =============================== ==================================================
+    ``family.hardware``          ``I``                           write ``I = x``
+    ``family.strength``          ``sum(p_i * f_i(I)) / N``       solve ``sum(p_i * f_i(I)) / N = x`` for ``I``, write it
+    ``family.magnets.hardware``  ``[I, ..., I]``                 write ``I = mean(x)``
+    ``family.magnets.strength``  ``[f_1(I), ..., f_N(I)]``       solve ``sum((f_i(I) - x_i) / span_i) = 0``, write it
+    ``magnet[i].hardware``       ``I``                           write ``I = x``, all the magnets follow
+    ``magnet[i].strength``       ``k_i = f_i(I)``                solve ``f_i(I) = x``, write it, the others follow
+    ============================ =============================== ==================================================
 
     ``p_i`` is the polarity of magnet ``i`` declared in the model, ``-1`` for a magnet wired in reverse and ``+1``
     otherwise. ``span_i`` is the signed strength range of magnet ``i`` on the current range shared by all the excitation
@@ -558,8 +380,6 @@ class SerializedMagnets(Magnet, DynamicValidation):
         self.__magnet_array = None
         self.__strengths = None
         self.__hardwares = None
-        self.__strengths_array = None
-        self.__hardwares_array = None
         self.__virtuals: list[Magnet] = []
         self.__elements = elements if isinstance(elements, list) else [elements]
         self.functions: list[str] = function if isinstance(function, list) else [function] * len(self.__elements)
@@ -711,10 +531,8 @@ class SerializedMagnets(Magnet, DynamicValidation):
         n_ser_mag = SerializedMagnets(self._name, self.functions, self.__elements, self.model, self.description, peer)
         if self.model.has_hardware():
             n_ser_mag.__hardwares = ReadWriteSerializedHardware(hardwares, self.model)
-            n_ser_mag.__hardwares_array = ReadWriteSerializedHardwareArray(hardwares, self.model)
             if self.model.has_physics():
                 n_ser_mag.__strengths = ReadWriteSerializedStrength(hardwares, self.model, self.is_homogeneous())
-                n_ser_mag.__strengths_array = ReadWriteSerializedStrengthArray(strengths, hardwares, self.model)
         l.append(n_ser_mag)
         # Construct a single magnet for each magnet.
         sub_magnets: list[Magnet] = []
@@ -745,26 +563,6 @@ class SerializedMagnets(Magnet, DynamicValidation):
         if self.__hardwares is None:
             raise PyAMLException(f"{self.name} has no model that supports hardware units")
         return self.__hardwares
-
-    @property
-    def strengths(self) -> abstract.ReadWriteFloatArray:
-        """
-        Strength of each magnet of the series, in physics unit
-        """
-        self.check_peer()
-        if self.__strengths_array is None:
-            raise PyAMLException(f"{str(self)} has no model that supports physics units")
-        return self.__strengths_array
-
-    @property
-    def hardwares(self) -> abstract.ReadWriteFloatArray:
-        """
-        Hardware value of each magnet of the series, all equal to the shared power-supply value
-        """
-        self.check_peer()
-        if self.__hardwares_array is None:
-            raise PyAMLException(f"{str(self)} has no model that supports hardware units")
-        return self.__hardwares_array
 
     def set_energy(self, energy: float):
         """

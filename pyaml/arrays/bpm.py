@@ -77,7 +77,7 @@ class BPM(ArrayConfig, DynamicValidation):
         .. code-block:: python
 
             >>> bpm_cfg.fill_array(sr.design) # For arrays created on the fly
-            >>> orbit = sr.design.get_bpms("BPM").positions.get()
+            >>> orbit = sr.design.diagnostic.bpm.get_array("BPM").position.get()
             >>> print(orbit)
             [[ 6.02736506e-10  0.00000000e+00]
              [-3.06292158e-08  0.00000000e+00]
@@ -88,4 +88,4 @@ class BPM(ArrayConfig, DynamicValidation):
         holder : ElementHolder
             The element holder to populate the :py:class:`.BPMArray` with.
         """
-        holder.diagnostic.bpms.add(self._name, self._elements)
+        holder.diagnostic.bpm.add_array(self._name, self._elements)

@@ -117,7 +117,7 @@ def test_tune(sr_file):
     print(f"m.strength.get()={m.strength.get()}")
     assert len(m.get_magnets()) == m.get_nb_magnets()
 
-    quadForTuneDesign = sr.design.magnets.get("QForTune")
+    quadForTuneDesign = sr.design.magnet.get_array("QForTune")
     tune_monitor = sr.design.diagnostic.get("BETATRON_TUNE")
     # Build tune response matrix
     tunemat = np.zeros((len(quadForTuneDesign), 2))
@@ -142,12 +142,12 @@ def test_tune(sr_file):
     print(f"correctionmat={correctionmat}")
 
     # Correct tune
-    strengths = quadForTuneDesign.strengths.get()
+    strengths = quadForTuneDesign.strength.get()
     print(f"len(strengths)={len(strengths)}")
     print(f"strengths={strengths}")
     strengths += np.matmul(correctionmat, [0.1, 0.05])  # Ask for correction [dqx,dqy]
     print(f"strengths={strengths}")
-    quadForTuneDesign.strengths.set(strengths)
+    quadForTuneDesign.strength.set(strengths)
     newTune = tune_monitor.tune.get()
     print(f"newTune={newTune}")
     diffTune = newTune - tune
@@ -252,8 +252,8 @@ def test_mixed_function_series_keeps_hardware_and_per_magnet_access():
     family.hardware.set(50.0)
 
     assert family.hardware.get() == pytest.approx(50.0)
-    assert np.allclose(family.hardwares.get(), 50.0)
-    assert np.allclose(family.strengths.get(), [quad.strength.get(), sextu.strength.get()])
+    assert np.allclose(family.magnets.hardware.get(), 50.0)
+    assert np.allclose(family.magnets.strength.get(), [quad.strength.get(), sextu.strength.get()])
 
 
 def test_mixed_function_series_writes_each_magnet_in_its_own_polynom():
@@ -277,14 +277,14 @@ def test_mixed_function_series_strengths_converge_for_a_consistent_request(caplo
     sr: Accelerator = Accelerator.load(SR_FILE, include_locations=False, ignore_external=True)
     family: SerializedMagnets = sr.design.serialized_magnet.get(MIXED)
     family.hardware.set(50.0)
-    requested = family.strengths.get()
+    requested = family.magnets.strength.get()
     family.hardware.set(30.0)
 
     with caplog.at_level("WARNING"):
-        family.strengths.set(requested)
+        family.magnets.strength.set(requested)
 
     assert family.hardware.get() == pytest.approx(50.0)
-    assert np.allclose(family.strengths.get(), requested)
+    assert np.allclose(family.magnets.strength.get(), requested)
     assert "Inconsistent strengths" not in caplog.text
 
 
@@ -292,13 +292,13 @@ def test_mixed_function_series_strengths_warn_for_an_inconsistent_request(caplog
     sr: Accelerator = Accelerator.load(SR_FILE, include_locations=False, ignore_external=True)
     family: SerializedMagnets = sr.design.serialized_magnet.get(MIXED)
     family.hardware.set(50.0)
-    requested = family.strengths.get() * np.array([1.0, 1.1])
+    requested = family.magnets.strength.get() * np.array([1.0, 1.1])
 
     with caplog.at_level("WARNING"):
-        family.strengths.set(requested)
+        family.magnets.strength.set(requested)
 
     # One power supply: the series gets the hardware value solving sum((f_i(I) - k_i) / span_i) == 0. Both magnets
     # of this family share the same curve and calibration, so their spans are equal and the obtained strengths
     # average to the requested ones
-    assert np.mean(family.strengths.get()) == pytest.approx(np.mean(requested))
+    assert np.mean(family.magnets.strength.get()) == pytest.approx(np.mean(requested))
     assert "Inconsistent strengths" in caplog.text

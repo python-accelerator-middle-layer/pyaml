@@ -252,11 +252,10 @@ def test_the_model_has_a_single_rule_to_turn_strengths_into_a_current():
     "wrong_value",
     [
         pytest.param([10.0, 20.0], id="2 values for 31 magnets"),
-        pytest.param(7.0, id="a single number"),
         pytest.param([80.0] * 34, id="34 values for 31 magnets"),
     ],
 )
-def test_family_hardwares_need_one_value_per_magnet(wrong_value):
+def test_family_magnets_hardware_needs_one_value_per_magnet(wrong_value):
     # Step 1: the QF1A series of the test lattice: 31 magnets on one power supply.
     sr = Accelerator.load("tests/config/sr_serialized_magnets.yaml", include_locations=False, ignore_external=True)
     family = sr.design.serialized_magnet.get("QF1A")
@@ -265,12 +264,16 @@ def test_family_hardwares_need_one_value_per_magnet(wrong_value):
     # Step 2: write a list of hardware values that does not have one value per magnet.
     # Expected: an error, and the power supply is not moved.
     with pytest.raises(PyAMLException, match="One hardware value per magnet"):
-        family.hardwares.set(wrong_value)
+        family.magnets.hardware.set(wrong_value)
     assert family.hardware.get() == pytest.approx(80.0)
 
-    # Step 3: with one value per magnet it works (a single value is written with family.hardware).
-    family.hardwares.set([75.0] * family.get_nb_magnets())
+    # Step 3: with one value per magnet it works.
+    family.magnets.hardware.set([75.0] * family.get_nb_magnets())
     assert family.hardware.get() == pytest.approx(75.0)
+
+    # Step 4: like any magnet array, a single number is written to every magnet.
+    family.magnets.hardware.set(7.0)
+    assert family.hardware.get() == pytest.approx(7.0)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -375,7 +378,7 @@ def test_writing_back_the_strength_of_one_magnet_read_on_a_plateau_keeps_the_cur
     assert new_current == pytest.approx(current)
 
 
-@pytest.mark.parametrize("accessor", ["family.strengths", "family.strength", "magnet.strength", "array.strengths"])
+@pytest.mark.parametrize("accessor", ["family.magnets.strength", "family.strength", "magnet.strength", "array.strength"])
 @pytest.mark.parametrize("install_test_package", TANGO_DUMMY, indirect=True)
 def test_every_accessor_keeps_the_current_when_writing_back_on_a_plateau(
     install_test_package, accelerator_from_fragments, accessor
@@ -386,16 +389,16 @@ def test_every_accessor_keeps_the_current_when_writing_back_on_a_plateau(
     family.hardware.set(85.0)
 
     # Step 2: read a strength and write it back, through one accessor.
-    if accessor == "family.strengths":
-        family.strengths.set(family.strengths.get())
+    if accessor == "family.magnets.strength":
+        family.magnets.strength.set(family.magnets.strength.get())
     elif accessor == "family.strength":
         family.strength.set(family.strength.get())
     elif accessor == "magnet.strength":
         magnet = sr.live.magnet.get("QF4A-C10")
         magnet.strength.set(magnet.strength.get())
     else:
-        array = sr.live.magnets.get("PLATEAU_MAGNETS")
-        array.strengths.set(array.strengths.get())
+        array = sr.live.magnet.get_array("PLATEAU_MAGNETS")
+        array.strength.set(array.strength.get())
 
     # Expected: the power supply stays at 85 A whatever the accessor: every accessor follows the same rule.
     assert family.hardware.get() == pytest.approx(85.0)

@@ -67,19 +67,19 @@ def test_serialized_magnets_aggregator(install_test_package):
     qf1a.get_magnets()[0].hardware.set(30.0)
     qd2a.get_magnets()[0].hardware.set(20.0)
 
-    array = sr.live.magnets.get("ALL_SERIALIZED")
+    array = sr.live.magnet.get_array("ALL_SERIALIZED")
     expected = np.concatenate([_sub_strengths(qf1a, 30.0), _sub_strengths(qd2a, 20.0)])
-    assert np.allclose(array.strengths.get(), expected)
-    assert np.allclose(array.hardwares.get(), [30.0] * 4 + [20.0] * 3)
+    assert np.allclose(array.strength.get(), expected)
+    assert np.allclose(array.hardware.get(), [30.0] * 4 + [20.0] * 3)
 
     # Doubling every magnet of a series moves its power supply to the current of the doubled strength (no 1/N dilution)
-    array.strengths.set(2 * array.strengths.get())
-    assert np.allclose(array.strengths.get(), 2 * expected)
+    array.strength.set(2 * array.strength.get())
+    assert np.allclose(array.strength.get(), 2 * expected)
     qf1a_current = qf1a.model.get_sub_model(0).compute_hardware_values([2 * expected[0]])[0]
-    assert np.allclose(array.hardwares.get()[:4], qf1a_current)
+    assert np.allclose(array.hardware.get()[:4], qf1a_current)
 
-    array.hardwares.set(array.hardwares.get())
-    assert np.allclose(array.strengths.get(), 2 * expected)
+    array.hardware.set(array.hardware.get())
+    assert np.allclose(array.strength.get(), 2 * expected)
 
 
 MODES = ["design", "live"]
@@ -163,12 +163,12 @@ def test_array_with_one_magnet_of_a_series_drives_the_series_with_its_own_submod
     array = MagnetArray("ONE", [family.get_magnets()[1]])
 
     with caplog.at_level("WARNING"):
-        array.strengths.set(np.array([0.5]))
+        array.strength.set(np.array([0.5]))
 
     # Same as magnets[1].strength.set(0.5): I = f_1^-1(0.5), the other magnets follow as f_j(I)
     current = family.model.get_sub_model(1).compute_hardware_values([0.5])[0]
     assert family.hardware.get() == pytest.approx(current)
-    assert np.allclose(family.strengths.get(), _sub_strengths(family, current))
+    assert np.allclose(family.magnets.strength.get(), _sub_strengths(family, current))
     assert "Inconsistent strengths" not in caplog.text
 
 
@@ -179,8 +179,8 @@ def test_array_with_consistent_magnets_of_a_series(install_test_package, mode):
     qf1a, qd2a = _family(sr, mode, "QF1A"), _family(sr, mode, "QD2A")
     qf1a.hardware.set(80.0)
     qd2a.hardware.set(20.0)
-    array = getattr(sr, mode).magnets.get("ALL_SERIALIZED")
-    array.strengths.set(array.strengths.get())
+    array = getattr(sr, mode).magnet.get_array("ALL_SERIALIZED")
+    array.strength.set(array.strength.get())
     assert qf1a.hardware.get() == pytest.approx(80.0)
     assert qd2a.hardware.get() == pytest.approx(20.0)
 
@@ -192,12 +192,12 @@ def test_array_with_inconsistent_magnets_of_a_series(install_test_package, mode,
     qf1a, qd2a = _family(sr, mode, "QF1A"), _family(sr, mode, "QD2A")
     qf1a.hardware.set(80.0)
     qd2a.hardware.set(20.0)
-    array = getattr(sr, mode).magnets.get("ALL_SERIALIZED")
-    strengths = array.strengths.get()
+    array = getattr(sr, mode).magnet.get_array("ALL_SERIALIZED")
+    strengths = array.strength.get()
     requested = np.array([0.78, 0.79, 0.80, 0.81])
     strengths[:4] = requested
     with caplog.at_level("WARNING"):
-        array.strengths.set(strengths)
+        array.strength.set(strengths)
     # Every magnet of QF1A is in the array: the power supply gets the I solving sum((f_i(I) - k_i) / span_i) == 0
     assert _normalized_residual(qf1a, qf1a.hardware.get(), requested, range(4)) == pytest.approx(0.0, abs=1e-9)
     assert qd2a.hardware.get() == pytest.approx(20.0)
@@ -216,17 +216,17 @@ def test_array_with_part_of_a_series_drives_the_series_from_the_requested_magnet
     array = MagnetArray("PART", [magnets[1], magnets[2]])
     requested = np.array([0.78, 0.82])
 
-    array.strengths.set(requested)
+    array.strength.set(requested)
 
     # Only magnets 1 and 2 define I: sum((f_i(I) - k_i) / span_i) == 0 over them. Magnets 0 and 3 follow as f_j(I)
     current = family.hardware.get()
     assert _normalized_residual(family, current, requested, [1, 2]) == pytest.approx(0.0, abs=1e-9)
-    assert np.allclose(family.strengths.get(), _sub_strengths(family, current))
+    assert np.allclose(family.magnets.strength.get(), _sub_strengths(family, current))
 
 
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("install_test_package", TANGO_DUMMY, indirect=True)
-def test_array_hardwares_with_two_magnets_of_a_series_apply_their_average_current(install_test_package, mode):
+def test_array_hardware_with_two_magnets_of_a_series_apply_their_average_current(install_test_package, mode):
     from pyaml.arrays.magnet_array import MagnetArray
 
     sr: Accelerator = Accelerator.load(CONFIG)
@@ -235,47 +235,47 @@ def test_array_hardwares_with_two_magnets_of_a_series_apply_their_average_curren
     magnets = family.get_magnets()
     array = MagnetArray("PART", [magnets[1], magnets[2]])
 
-    array.hardwares.set(np.array([10.0, 20.0]))
+    array.hardware.set(np.array([10.0, 20.0]))
 
-    # Same rule as family.hardwares, over the magnets of the series present in the array: I = mean(10, 20)
+    # Same rule as family.magnets.hardware, over the magnets of the series present in the array: I = mean(10, 20)
     assert family.hardware.get() == pytest.approx(15.0)
-    assert np.allclose(array.hardwares.get(), [15.0, 15.0])
+    assert np.allclose(array.hardware.get(), [15.0, 15.0])
 
 
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("install_test_package", TANGO_DUMMY, indirect=True)
-def test_array_hardwares_write_each_series_with_the_average_of_its_magnets(install_test_package, mode):
+def test_array_hardware_writes_each_series_with_the_average_of_its_magnets(install_test_package, mode):
     sr: Accelerator = Accelerator.load(CONFIG)
     qf1a, qd2a = _family(sr, mode, "QF1A"), _family(sr, mode, "QD2A")
-    array = getattr(sr, mode).magnets.get("ALL_SERIALIZED")
+    array = getattr(sr, mode).magnet.get_array("ALL_SERIALIZED")
 
-    array.hardwares.set(np.array([10.0, 20.0, 30.0, 40.0, 5.0, 6.0, 7.0]))
+    array.hardware.set(np.array([10.0, 20.0, 30.0, 40.0, 5.0, 6.0, 7.0]))
 
     assert qf1a.hardware.get() == pytest.approx(25.0)
     assert qd2a.hardware.get() == pytest.approx(6.0)
-    assert np.allclose(array.hardwares.get(), [25.0] * 4 + [6.0] * 3)
+    assert np.allclose(array.hardware.get(), [25.0] * 4 + [6.0] * 3)
 
 
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("install_test_package", TANGO_DUMMY, indirect=True)
-def test_array_hardwares_of_a_whole_series_match_the_family_hardwares(install_test_package, mode):
+def test_array_hardware_of_a_whole_series_matches_the_family_magnets_hardware(install_test_package, mode):
     from pyaml.arrays.magnet_array import MagnetArray
 
     sr: Accelerator = Accelerator.load(CONFIG)
     family = _family(sr, mode)
     requested = np.array([79.0, 80.0, 81.0, 84.0])
 
-    family.hardwares.set(requested)
+    family.magnets.hardware.set(requested)
     from_family = family.hardware.get()
     family.hardware.set(0.0)
-    MagnetArray("WHOLE", family.get_magnets()).hardwares.set(requested)
+    MagnetArray("WHOLE", family.get_magnets()).hardware.set(requested)
 
     assert family.hardware.get() == pytest.approx(from_family)
 
 
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("install_test_package", TANGO_DUMMY, indirect=True)
-def test_writing_back_the_hardwares_of_part_of_a_series_keeps_the_power_supply(install_test_package, mode):
+def test_writing_back_the_hardware_of_part_of_a_series_keeps_the_power_supply(install_test_package, mode):
     from pyaml.arrays.magnet_array import MagnetArray
 
     sr: Accelerator = Accelerator.load(CONFIG)
@@ -284,14 +284,14 @@ def test_writing_back_the_hardwares_of_part_of_a_series_keeps_the_power_supply(i
     magnets = family.get_magnets()
     array = MagnetArray("PART", [magnets[1], magnets[2]])
 
-    array.hardwares.set(array.hardwares.get())
+    array.hardware.set(array.hardware.get())
 
     assert family.hardware.get() == pytest.approx(80.0)
 
 
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("install_test_package", TANGO_DUMMY, indirect=True)
-def test_array_strengths_of_part_of_a_series_match_the_family_strengths(install_test_package, mode):
+def test_array_strength_of_part_of_a_series_matches_the_family_magnets_strength(install_test_package, mode):
     from pyaml.arrays.magnet_array import MagnetArray
 
     sr: Accelerator = Accelerator.load(CONFIG)
@@ -301,10 +301,10 @@ def test_array_strengths_of_part_of_a_series_match_the_family_strengths(install_
     # Each magnet asks for its own strength at 10 A or 20 A: [k_0(10 A), k_1(20 A), k_2(10 A), k_3(20 A)]
     requested = np.array([family.model.get_sub_model(i).compute_strengths([[10.0, 20.0][i % 2]])[0] for i in range(4)])
 
-    family.strengths.set(requested)
+    family.magnets.strength.set(requested)
     from_family = family.hardware.get()
     family.hardware.set(80.0)
-    array.strengths.set(requested[:2])
+    array.strength.set(requested[:2])
 
     # Both solve in strength space, sum((f_i(I) - k_i) / span_i) == 0: the same current, not the mean of 10 A and 20 A
     assert family.hardware.get() == pytest.approx(from_family)
@@ -313,12 +313,12 @@ def test_array_strengths_of_part_of_a_series_match_the_family_strengths(install_
 @pytest.mark.parametrize("value", [12.0, 12, np.float64(12.0)])
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("install_test_package", TANGO_DUMMY, indirect=True)
-def test_array_hardwares_broadcast_a_single_value(install_test_package, mode, value):
+def test_array_hardware_broadcasts_a_single_value(install_test_package, mode, value):
     sr: Accelerator = Accelerator.load(CONFIG)
     qf1a, qd2a = _family(sr, mode, "QF1A"), _family(sr, mode, "QD2A")
-    array = getattr(sr, mode).magnets.get("ALL_SERIALIZED")
+    array = getattr(sr, mode).magnet.get_array("ALL_SERIALIZED")
 
-    array.hardwares.set(value)
+    array.hardware.set(value)
 
     assert qf1a.hardware.get() == pytest.approx(12.0)
     assert qd2a.hardware.get() == pytest.approx(12.0)
@@ -326,7 +326,7 @@ def test_array_hardwares_broadcast_a_single_value(install_test_package, mode, va
 
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("install_test_package", TANGO_DUMMY, indirect=True)
-def test_array_strengths_broadcast_an_integer_like_a_float(install_test_package, mode):
+def test_array_strength_broadcasts_an_integer_like_a_float(install_test_package, mode):
     from pyaml.arrays.magnet_array import MagnetArray
 
     sr: Accelerator = Accelerator.load(CONFIG)
@@ -334,16 +334,16 @@ def test_array_strengths_broadcast_an_integer_like_a_float(install_test_package,
     array = MagnetArray("WHOLE", family.get_magnets())
 
     family.hardware.set(80.0)
-    array.strengths.set(0.0)
+    array.strength.set(0.0)
     from_float = family.hardware.get()
     family.hardware.set(80.0)
-    array.strengths.set(0)
+    array.strength.set(0)
 
     assert family.hardware.get() == pytest.approx(from_float)
 
 
 @pytest.mark.parametrize("value", [[10.0], [10.0, 20.0, 30.0, 40.0, 5.0, 6.0, 7.0, 8.0], [[10.0] * 7]])
-@pytest.mark.parametrize("accessor", ["strengths", "hardwares"])
+@pytest.mark.parametrize("accessor", ["strength", "hardware"])
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("install_test_package", TANGO_DUMMY, indirect=True)
 def test_array_writes_need_one_value_per_magnet(install_test_package, mode, accessor, value):
@@ -352,7 +352,7 @@ def test_array_writes_need_one_value_per_magnet(install_test_package, mode, acce
     qf1a.hardware.set(80.0)
     qd2a.hardware.set(20.0)
     # 7 magnets: 4 of QF1A and 3 of QD2A
-    array = getattr(sr, mode).magnets.get("ALL_SERIALIZED")
+    array = getattr(sr, mode).magnet.get_array("ALL_SERIALIZED")
 
     with pytest.raises(PyAMLException, match="One .* value per magnet"):
         getattr(array, accessor).set(np.array(value))
@@ -372,7 +372,7 @@ def test_strength_outside_the_excitation_curve_is_clamped_with_a_warning(install
     curve_end = family.model.get_sub_model(0).compute_hardware_values([1e3])[0]
 
     with caplog.at_level("WARNING"):
-        family.strengths.set(np.full(family.get_nb_magnets(), 1e3))
+        family.magnets.strength.set(np.full(family.get_nb_magnets(), 1e3))
 
     assert family.hardware.get() == pytest.approx(curve_end)
     assert "outside the range" in caplog.text
@@ -381,27 +381,27 @@ def test_strength_outside_the_excitation_curve_is_clamped_with_a_warning(install
 
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("install_test_package", TANGO_DUMMY, indirect=True)
-def test_family_strengths_and_hardwares_read_every_magnet(install_test_package, mode):
+def test_family_magnets_read_the_strength_and_hardware_of_every_magnet(install_test_package, mode):
     sr: Accelerator = Accelerator.load(CONFIG)
     family = _family(sr, mode)
     family.hardware.set(80.0)
 
     # One call reads every magnet of the series: k_i = f_i(I), and the shared current I
-    assert np.allclose(family.strengths.get(), [m.strength.get() for m in family.get_magnets()])
-    assert np.allclose(family.strengths.get(), _sub_strengths(family, 80.0))
-    assert np.allclose(family.hardwares.get(), 80.0)
+    assert np.allclose(family.magnets.strength.get(), [m.strength.get() for m in family.get_magnets()])
+    assert np.allclose(family.magnets.strength.get(), _sub_strengths(family, 80.0))
+    assert np.allclose(family.magnets.hardware.get(), 80.0)
 
 
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("install_test_package", TANGO_DUMMY, indirect=True)
-def test_family_strengths_set_balances_the_normalized_errors(install_test_package, mode, caplog):
+def test_family_magnets_strength_set_balances_the_normalized_errors(install_test_package, mode, caplog):
     sr: Accelerator = Accelerator.load(CONFIG)
     family = _family(sr, mode)
     family.hardware.set(80.0)
     requested = np.array([0.78, 0.79, 0.80, 0.81])
 
     with caplog.at_level("WARNING"):
-        family.strengths.set(requested)
+        family.magnets.strength.set(requested)
 
     # One power supply: the series gets the I solving sum((f_i(I) - k_i) / span_i) == 0
     current = family.hardware.get()
@@ -412,14 +412,14 @@ def test_family_strengths_set_balances_the_normalized_errors(install_test_packag
 
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("install_test_package", TANGO_DUMMY, indirect=True)
-def test_family_hardwares_set_applies_the_average_current(install_test_package, mode):
+def test_family_magnets_hardware_set_applies_the_average_current(install_test_package, mode):
     sr: Accelerator = Accelerator.load(CONFIG)
     family = _family(sr, mode)
 
-    family.hardwares.set(np.array([79.0, 80.0, 81.0, 84.0]))
+    family.magnets.hardware.set(np.array([79.0, 80.0, 81.0, 84.0]))
 
     assert family.hardware.get() == pytest.approx(81.0)
-    assert np.allclose(family.hardwares.get(), 81.0)
+    assert np.allclose(family.magnets.hardware.get(), 81.0)
 
 
 @pytest.mark.parametrize("mode", MODES)
@@ -429,7 +429,7 @@ def test_family_array_set_of_get_does_not_change_the_machine(install_test_packag
     family = _family(sr, mode)
     family.hardware.set(80.0)
     with caplog.at_level("WARNING"):
-        for accessor in [family.strengths, family.hardwares]:
+        for accessor in [family.magnets.strength, family.magnets.hardware]:
             accessor.set(accessor.get())
             assert family.hardware.get() == pytest.approx(80.0)
     assert "Inconsistent strengths" not in caplog.text
@@ -449,9 +449,9 @@ def test_power_supply_range_protects_every_write_to_a_series(install_test_packag
     too_strong = _sub_strengths(family, 100.0)
 
     writes = [
-        lambda: sr.live.magnets.get("QF1A_PART").strengths.set(too_strong[[1, 2]]),
-        lambda: sr.live.magnets.get("QF1A_PART").hardwares.set(np.array([95.0, 105.0])),
-        lambda: family.strengths.set(too_strong),
+        lambda: sr.live.magnet.get_array("QF1A_PART").strength.set(too_strong[[1, 2]]),
+        lambda: sr.live.magnet.get_array("QF1A_PART").hardware.set(np.array([95.0, 105.0])),
+        lambda: family.magnets.strength.set(too_strong),
         lambda: family.strength.set(np.mean(too_strong)),
         lambda: magnets[1].strength.set(too_strong[1]),
         lambda: family.hardware.set(100.0),
@@ -470,8 +470,8 @@ def test_array_with_part_of_a_series_within_the_power_supply_range(install_test_
     family.hardware.set(80.0)
     within = _sub_strengths(family, 70.0)
 
-    sr.live.magnets.get("QF1A_PART").strengths.set(within[[1, 2]])
+    sr.live.magnet.get_array("QF1A_PART").strength.set(within[[1, 2]])
 
     # Magnets C06 and C07 ask for 70 A, magnets C05 and C08 follow
     assert family.hardware.get() == pytest.approx(70.0)
-    assert np.allclose(family.strengths.get(), within)
+    assert np.allclose(family.magnets.strength.get(), within)

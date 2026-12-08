@@ -294,9 +294,9 @@ class MagnetArray(ElementArray):
 
     Attributes
     ----------
-    strengths
+    strength
         Give access to strength of each magnet of this array
-    hardwares
+    hardware
         Give access to hardware value of each magnet of this array
 
     Examples
@@ -305,7 +305,7 @@ class MagnetArray(ElementArray):
     An array can be retrieved from the configuration as in the following example::
 
         sr = Accelerator.load("acc.yaml")
-        quads = sr.design.get_magnets("QuadForTune")
+        quads = sr.design.magnet.get_array("QuadForTune")
     """
 
     def __init__(self, arrayName: str, magnets: list[Magnet], use_aggregator=True):
@@ -344,14 +344,14 @@ class MagnetArray(ElementArray):
                 )
 
     @property
-    def strengths(self) -> RWMagnetStrength:
+    def strength(self) -> RWMagnetStrength:
         """
         Give access to strength of each magnet of this array
         """
         return self.__rwstrengths
 
     @property
-    def hardwares(self) -> RWMagnetHardware:
+    def hardware(self) -> RWMagnetHardware:
         """
         Give access to hardware value of each magnet of this array
         """
