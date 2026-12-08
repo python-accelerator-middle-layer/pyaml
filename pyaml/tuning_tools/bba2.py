@@ -594,7 +594,7 @@ class BBA2(MeasurementTool, DynamicValidation):
             bba = SR.tool.get("BBA2-BPM_C04-04")
 
             # Add a misalignement
-            SR.get_bpm("BPM_C04-04").offset.set([200e-6,-150e-6])
+            SR.diagnostic.bpm.get("BPM_C04-04").offset.set([200e-6,-150e-6])
 
             bba.measure(sleep_between_step=6,plane='V',callback=bba_callback)
 

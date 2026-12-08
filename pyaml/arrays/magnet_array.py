@@ -305,7 +305,7 @@ class MagnetArray(ElementArray):
     An array can be retrieved from the configuration as in the following example::
 
         sr = Accelerator.load("acc.yaml")
-        quads = sr.design.get_magnets("QuadForTune")
+        quads = sr.design.magnet.get_array("QuadForTune")
     """
 
     def __init__(self, arrayName: str, magnets: list[Magnet], use_aggregator=True):
