@@ -230,8 +230,8 @@ class Tune(TuningTool, DynamicValidation):
         """
         if np.shape(dtune) != (2,):
             raise PyAMLException("Tune.add(): invalid input dtune dimension, (2,) expected")
-        strengths = self.quadrupoles.strengths.get()
+        strengths = self.quadrupoles.strength.get()
         strengths += self.correct(dtune)
-        self.quadrupoles.strengths.set(strengths)
+        self.quadrupoles.strength.set(strengths)
         sleep(wait_time)
         self._setpoint += dtune

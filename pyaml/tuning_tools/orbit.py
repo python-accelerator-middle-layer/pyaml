@@ -403,7 +403,7 @@ class Orbit(TuningTool, DynamicValidation):
 
         corrector_names = corr_array.names()
         corrector_to_index = {name: idx for idx, name in enumerate(corrector_names)}
-        data_to_send = corr_array.strengths.get()
+        data_to_send = corr_array.strength.get()
         for name in trims.keys():
             idx = corrector_to_index.get(name, None)
             if idx is None:
@@ -415,7 +415,7 @@ class Orbit(TuningTool, DynamicValidation):
             data_to_send[idx] += trims[name]
 
         # send trims
-        corr_array.strengths.set(data_to_send)
+        corr_array.strength.set(data_to_send)
         if rf_flag:
             rf_frequency = self.rf_plant.frequency.get()
             self.rf_plant.frequency.set(rf_frequency + rf_trim)

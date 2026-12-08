@@ -33,8 +33,8 @@ def test_transfer_line():
     vcorr = tl2.design.magnet.get_array("VCORR")
     numpy.random.seed(1)
     std_kick = 1e-6  # rad
-    hcorr.strengths.set(hcorr.strengths.get() + std_kick * numpy.random.normal(size=len(hcorr)))
-    vcorr.strengths.set(vcorr.strengths.get() + std_kick * numpy.random.normal(size=len(vcorr)))
+    hcorr.strength.set(hcorr.strength.get() + std_kick * numpy.random.normal(size=len(hcorr)))
+    vcorr.strength.set(vcorr.strength.get() + std_kick * numpy.random.normal(size=len(vcorr)))
 
     orbit = tl2.design.diagnostic.bpm.get_array("BPMS").positions
     assert numpy.allclose(numpy.std(orbit.get(), axis=0), [1.78288459e-05, 3.57986943e-05])

@@ -294,9 +294,9 @@ class MagnetArray(ElementArray):
 
     Attributes
     ----------
-    strengths
+    strength
         Give access to strength of each magnet of this array
-    hardwares
+    hardware
         Give access to hardware value of each magnet of this array
 
     Examples
@@ -344,14 +344,14 @@ class MagnetArray(ElementArray):
                 )
 
     @property
-    def strengths(self) -> RWMagnetStrength:
+    def strength(self) -> RWMagnetStrength:
         """
         Give access to strength of each magnet of this array
         """
         return self.__rwstrengths
 
     @property
-    def hardwares(self) -> RWMagnetHardware:
+    def hardware(self) -> RWMagnetHardware:
         """
         Give access to hardware value of each magnet of this array
         """

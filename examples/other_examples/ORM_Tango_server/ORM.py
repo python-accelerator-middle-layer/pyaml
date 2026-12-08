@@ -61,7 +61,7 @@ class ORM(Device):
         nb_vsteer = len(self.SR.design.magnet.get_array("VCorr"))
         nb_skew = len(self.SR.design.magnet.get_array("Skews"))
         skewErr = 1e-3 * np.random.normal(size=nb_skew)
-        self.SR.design.magnet.get_array("Skews").strengths.set(skewErr)
+        self.SR.design.magnet.get_array("Skews").strength.set(skewErr)
         self.progress_data = [0] * 2 * (nb_hsteer + nb_vsteer)
         self.set_status(f"Ready to scan: {self.ConfigFileName}")
         self.set_state(DevState.ON)

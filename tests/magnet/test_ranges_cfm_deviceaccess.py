@@ -66,7 +66,7 @@ def test_cfm_ranges_from_yaml_are_propagated_and_enforced(magnet_file, install_t
 
     # Convert currents -> strengths (vector size 3)
     in_strengths = m.model.compute_strengths(in_currents)
-    m.strengths.set(in_strengths)  # must succeed
+    m.strength.set(in_strengths)  # must succeed
 
     # Build an out-of-range current vector (break only channel 2 for instance)
     out_currents = in_currents.copy()
@@ -75,4 +75,4 @@ def test_cfm_ranges_from_yaml_are_propagated_and_enforced(magnet_file, install_t
     out_strengths = m.model.compute_strengths(out_currents)
 
     with pytest.raises(PyAMLException, match="out of range"):
-        m.strengths.set(out_strengths)
+        m.strength.set(out_strengths)

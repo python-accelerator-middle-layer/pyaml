@@ -165,16 +165,16 @@ plt.show()
 
 
 # Reset correctors to zero
-hcorr.strengths.set(np.zeros(len(hcorr)))
-vcorr.strengths.set(np.zeros(len(vcorr)))
+hcorr.strength.set(np.zeros(len(hcorr)))
+vcorr.strength.set(np.zeros(len(vcorr)))
 ref_h, ref_v = SR.get_bpms("BPM").positions.get().T
 reference = np.concatenate((ref_h, ref_v))
 
 # Add random kicks to simulate a distorted orbit
 np.random.seed(1)
 std_kick = 1e-6  # rad
-hcorr.strengths.set(hcorr.strengths.get() + std_kick * np.random.normal(size=len(hcorr)))
-vcorr.strengths.set(vcorr.strengths.get() + std_kick * np.random.normal(size=len(vcorr)))
+hcorr.strength.set(hcorr.strength.get() + std_kick * np.random.normal(size=len(hcorr)))
+vcorr.strength.set(vcorr.strength.get() + std_kick * np.random.normal(size=len(vcorr)))
 
 
 # In[10]:
@@ -249,8 +249,8 @@ axes[1].plot(positions_bc[:, 1] * 1e6, label="Before", color="grey", ls="--")
 axes[1].set_ylabel("V position [µm]")
 axes[1].legend()
 
-axes[2].plot(hcorr.strengths.get() * 1e6, label="H correctors")
-axes[2].plot(vcorr.strengths.get() * 1e6, label="V correctors")
+axes[2].plot(hcorr.strength.get() * 1e6, label="H correctors")
+axes[2].plot(vcorr.strength.get() * 1e6, label="V correctors")
 axes[2].set_ylabel("Strength [µrad]")
 axes[2].set_xlabel("Index")
 axes[2].legend()
