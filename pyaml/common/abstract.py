@@ -224,13 +224,13 @@ class ReadWriteFloatArray(ReadFloatScalar):
         pass
 
 
-class RWMapper(ReadWriteFloatScalar):
+class RMapper(ReadFloatScalar):
     """
-    Expose one array element through a scalar read/write interface.
+    Expose one array element through a scalar read interface.
 
     Parameters
     ----------
-    bind : ReadWriteFloatArray
+    bind : ReadFloatArray
         Array interface containing the mapped value.
     idx : int
         Zero-based index of the mapped element.
@@ -239,12 +239,8 @@ class RWMapper(ReadWriteFloatScalar):
     -------
     get()
         Get the value at the mapped index.
-    set(value)
-        Set the value at the mapped index.
-    set_and_wait(value)
-        Set the value and wait for it to reach the setpoint.
     unit()
-        Return the pyAML unit for this quantity, i.e. returned by get() and expected by set().
+        Return the pyAML unit for this quantity, i.e. returned by get().
     control_system_unit()
         Return the control-system unit for this quantity.
     index()
@@ -253,7 +249,7 @@ class RWMapper(ReadWriteFloatScalar):
 
     def __init__(self, bind, idx: int):
         """
-        Initialize the RWMapper.
+        Initialize the RMapper.
         """
         self.bind = bind
         self.idx = idx
@@ -270,41 +266,10 @@ class RWMapper(ReadWriteFloatScalar):
         """
         return self.bind.get()[self.idx]
 
-    # Sets the value
-    def set(self, value: float):
-        """
-        Set the value at the mapped index.
-
-        Parameters
-        ----------
-        value : float
-            Value to set
-        """
-        arr = self.bind.get()
-        arr[self.idx] = value
-        self.bind.set(arr)
-
-    # Sets the value and wait that the read value reach the setpoint
-    def set_and_wait(self, value: float):
-        """
-        Set the value and wait for it to reach the setpoint.
-
-        Parameters
-        ----------
-        value : float
-            Target value to set and wait for
-
-        Raises
-        ------
-        NotImplementedError
-            This method is not yet implemented
-        """
-        raise NotImplementedError("Not implemented yet.")
-
     # Return the unit
     def unit(self) -> str:
         """
-        Return the pyAML unit for this quantity, i.e. returned by get() and expected by set().
+        Return the pyAML unit for this quantity, i.e. returned by get().
 
         Returns
         -------
@@ -337,3 +302,62 @@ class RWMapper(ReadWriteFloatScalar):
             The index in the array that this scalar maps to
         """
         return self.idx
+
+
+class RWMapper(RMapper, ReadWriteFloatScalar):
+    """
+    Expose one array element through a scalar read/write interface.
+
+    Parameters
+    ----------
+    bind : ReadWriteFloatArray
+        Array interface containing the mapped value.
+    idx : int
+        Zero-based index of the mapped element.
+
+    Methods
+    -------
+    get()
+        Get the value at the mapped index.
+    set(value)
+        Set the value at the mapped index.
+    set_and_wait(value)
+        Set the value and wait for it to reach the setpoint.
+    unit()
+        Return the pyAML unit for this quantity, i.e. returned by get() and expected by set().
+    control_system_unit()
+        Return the control-system unit for this quantity.
+    index()
+        Get the mapped array index.
+    """
+
+    # Sets the value
+    def set(self, value: float):
+        """
+        Set the value at the mapped index.
+
+        Parameters
+        ----------
+        value : float
+            Value to set
+        """
+        arr = self.bind.get()
+        arr[self.idx] = value
+        self.bind.set(arr)
+
+    # Sets the value and wait that the read value reach the setpoint
+    def set_and_wait(self, value: float):
+        """
+        Set the value and wait for it to reach the setpoint.
+
+        Parameters
+        ----------
+        value : float
+            Target value to set and wait for
+
+        Raises
+        ------
+        NotImplementedError
+            This method is not yet implemented
+        """
+        raise NotImplementedError("Not implemented yet.")

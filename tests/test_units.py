@@ -246,12 +246,12 @@ def test_bpm_positions_are_converted_to_si(install_test_package):
     sr = Accelerator.from_dict(_config())
 
     bpm = sr.live.diagnostic.bpm.get("BPM1")
-    assert np.allclose(bpm.positions.get(), [0.1e-3, -0.2e-3])
-    assert bpm.positions.unit() == "m"
+    assert np.allclose(bpm.position.get(), [0.1e-3, -0.2e-3])
+    assert bpm.position.unit() == "m"
 
     # The grouped read gives the same values as the per-element reads
     bpms = sr.live.diagnostic.bpm.get_array("BPM")
-    assert np.allclose(bpms.positions.get(), [[0.1e-3, -0.2e-3], [0.3e-3, -0.4e-3]])
+    assert np.allclose(bpms.position.get(), [[0.1e-3, -0.2e-3], [0.3e-3, -0.4e-3]])
     assert np.allclose(bpms.h.get(), [0.1e-3, 0.3e-3])
     assert np.allclose(bpms.v.get(), [-0.2e-3, -0.4e-3])
 
@@ -306,7 +306,7 @@ def test_quantities_on_control_system(install_test_package):
     # get(quantity=True) returns a quantity in unit(), get() still a float
     assert rf.frequency.get(quantity=True).to("MHz").magnitude == pytest.approx(352.3)
     assert isinstance(rf.frequency.get(), float)
-    q = sr.live.diagnostic.bpm.get_array("BPM").positions.get(quantity=True)
+    q = sr.live.diagnostic.bpm.get_array("BPM").position.get(quantity=True)
     assert q.shape == (2, 2) and np.allclose(q.to("mm").magnitude, [[0.1, -0.2], [0.3, -0.4]])
 
     # Arrays and aggregators
@@ -449,8 +449,8 @@ def test_accessors_report_control_system_unit(install_test_package):
     sr = Accelerator.from_dict(_config())
 
     bpm = sr.live.diagnostic.bpm.get("BPM1")
-    assert bpm.positions.unit() == "m"
-    assert bpm.positions.control_system_unit() == "mm"
+    assert bpm.position.unit() == "m"
+    assert bpm.position.control_system_unit() == "mm"
 
     rf = sr.live.rf.get("RF")
     tra = sr.live.rf.transmitter.get("RFTRA")
@@ -469,7 +469,7 @@ def test_accessors_report_control_system_unit(install_test_package):
     assert quads.strength.control_system_unit() == quads.strength.unit()
 
     bpms = sr.live.diagnostic.bpm.get_array("BPM")
-    assert bpms.positions.control_system_unit() == "mm"
+    assert bpms.position.control_system_unit() == "mm"
     assert bpms.h.control_system_unit() == "mm"
 
     # Device level: SIDeviceAccess reports both units, lists one unit per device
@@ -517,7 +517,7 @@ def test_units_of_simulator_accessors():
     sr = Accelerator.load("tests/config/EBSOrbit.yaml", ignore_external=True)
     bpms = sr.design.diagnostic.bpm.get_array("BPM")
     bpm = sr.design.diagnostic.bpm.get(bpms.names()[0])
-    for acc in (bpms.positions, bpms.h, bpms.v, bpm.positions, bpm.offset):
+    for acc in (bpms.position, bpms.h, bpms.v, bpm.position, bpm.offset):
         _check_units(acc)
 
 
@@ -527,7 +527,7 @@ def test_units_of_control_system_accessors(install_test_package):
     bpms = sr.live.diagnostic.bpm.get_array("BPM")
     quads = sr.live.magnet.get_array("QUADS")
     assert quads.strength.unit() == "1/m"  # Q1 in 1/m and Q2 in m-1 share one unit
-    accessors = [bpms.positions, bpms.h, bpms.v, quads.hardware, quads.strength]
+    accessors = [bpms.position, bpms.h, bpms.v, quads.hardware, quads.strength]
     accessors += [sr.live.create_magnet_strength_aggregator(list(quads))]
     accessors += sr.live.create_bpm_aggregators(list(bpms))
     for acc in accessors:

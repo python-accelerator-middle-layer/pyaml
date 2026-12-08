@@ -360,7 +360,7 @@ class BBA2(MeasurementTool, DynamicValidation):
         quad = design.magnet.get(quadname)
         sth = design.magnet.get(steererhname)
         stv = design.magnet.get(steerervname)
-        orbit = design.diagnostic.bpm.get_array(bpmname).positions
+        orbit = design.diagnostic.bpm.get_array(bpmname).position
         tune_design = design.tool.get(tunename)
         tune_live = self._peer.tool.get(tunename)
 
@@ -468,7 +468,7 @@ class BBA2(MeasurementTool, DynamicValidation):
         """Return the orbit averaged over the configured measurements."""
         avgorb = np.zeros((len(self._bpms), 2))
         for avg in range(self._nb_meas):
-            o = self._bpms.positions.get()
+            o = self._bpms.position.get()
             avgorb += o
             if avg < self._nb_meas - 1:
                 time.sleep(self._sleep_meas)
@@ -594,7 +594,7 @@ class BBA2(MeasurementTool, DynamicValidation):
             bba = SR.tool.get("BBA2-BPM_C04-04")
 
             # Add a misalignement
-            SR.get_bpm("BPM_C04-04").offset.set([200e-6,-150e-6])
+            SR.diagnostic.bpm.get("BPM_C04-04").offset.set([200e-6,-150e-6])
 
             bba.measure(sleep_between_step=6,plane='V',callback=bba_callback)
 

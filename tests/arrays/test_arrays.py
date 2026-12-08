@@ -128,7 +128,7 @@ def test_arrays(install_test_package):
     # Test BPMs array
 
     # Using aggregator
-    pos = sr.design.diagnostic.bpm.get_array("BPMS").positions.get()
+    pos = sr.design.diagnostic.bpm.get_array("BPMS").position.get()
     assert np.abs(pos[0][0] - 7.22262850488348e-05) < 1e-10
     assert np.abs(pos[0][1] - 3.4291613955705856e-05) < 1e-10
     assert np.abs(pos[1][0] + 1.1696152238807462e-04) < 1e-10
@@ -143,7 +143,7 @@ def test_arrays(install_test_package):
     # Test BPM transformation matrices
     sr.design.diagnostic.bpm.get("BPM_C04-01").offset.set([0.1, 0.2])
     sr.design.diagnostic.bpm.get("BPM_C04-02").offset.set([0.3, 0.4])
-    pos = sr.design.diagnostic.bpm.get_array("BPMS").positions.get()
+    pos = sr.design.diagnostic.bpm.get_array("BPMS").position.get()
     assert np.abs(pos[0][0] - 7.22262850488348e-05 - 0.1) < 1e-10
     assert np.abs(pos[0][1] - 3.4291613955705856e-05 - 0.2) < 1e-10
     assert np.abs(pos[1][0] + 1.1696152238807462e-04 - 0.3) < 1e-10
@@ -157,7 +157,7 @@ def test_arrays(install_test_package):
         bpms.append(b)
 
     bpms = BPMArray("BPM_noagg", bpms, use_aggregator=False)
-    pos = bpms.positions.get()
+    pos = bpms.position.get()
     assert np.abs(pos[0][0] - 7.22262850488348e-05) < 1e-10
     assert np.abs(pos[0][1] - 3.4291613955705856e-05) < 1e-10
     assert np.abs(pos[1][0] + 1.1696152238807462e-04) < 1e-10
@@ -205,7 +205,7 @@ def test_arrays(install_test_package):
     assert np.abs(strHVSQ[5] - 1e-6) < 1e-10  # SQ
 
     bpmsLive = BPMArray("", sr.live.diagnostic.bpm.get_array())
-    bpmsLive.positions.get()
+    bpmsLive.position.get()
 
     # Test dynamic arrays
 
@@ -232,7 +232,7 @@ def test_arrays(install_test_package):
 
     emptyBPM = BPM(name="emptyBPM", elements=[])
     emptyBPM.fill_array(sr.design)  # Attach the array
-    v = sr.design.diagnostic.bpm.get_array("emptyBPM").positions.get()  # Ensure good attach
+    v = sr.design.diagnostic.bpm.get_array("emptyBPM").position.get()  # Ensure good attach
     assert np.shape(v) == (0,)
 
     emptyCFM = CombinedFunctionMagnet(name="emptyCFM", elements=[])

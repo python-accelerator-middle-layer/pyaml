@@ -33,7 +33,7 @@ def test_controlsystem_bpm_offset(install_test_package):
     bpm.offset.set(np.array([0.1, 0.2]))
     assert bpm.offset.get()[0] == 0.1
     assert bpm.offset.get()[1] == 0.2
-    assert np.allclose(bpm.positions.get(), np.array([0.0, 0.0]))
+    assert np.allclose(bpm.position.get(), np.array([0.0, 0.0]))
 
 
 @pytest.mark.parametrize(
@@ -46,8 +46,8 @@ def test_controlsystem_bpm_position(install_test_package):
     bpm = sr.live.diagnostic.bpm.get("BPM_C01-01")
     bpm_simple = sr.live.diagnostic.bpm.get("BPM_C01-02")
 
-    assert np.allclose(bpm.positions.get(), np.array([0.0, 0.0]))
-    assert np.allclose(bpm_simple.positions.get(), np.array([0.0, 0.0]))
+    assert np.allclose(bpm.position.get(), np.array([0.0, 0.0]))
+    assert np.allclose(bpm_simple.position.get(), np.array([0.0, 0.0]))
 
 
 @pytest.mark.parametrize(
@@ -93,7 +93,7 @@ def test_controlsystem_bpm_position_indexed(install_test_package):
     sr: Accelerator = Accelerator.load("tests/config/bpms.yaml")
     bpm = sr.live.diagnostic.bpm.get("BPM_C01-04")
 
-    assert np.allclose(bpm.positions.get(), np.array([0.0, 1.0e-3]))
+    assert np.allclose(bpm.position.get(), np.array([0.0, 1.0e-3]))
 
 
 def _single_plane_bpm_config() -> dict:
@@ -142,10 +142,10 @@ def test_controlsystem_bpm_single_plane(install_test_package):
     sr = Accelerator.from_dict(_single_plane_bpm_config())
     xbpm = sr.live.diagnostic.bpm.get("XBPM")
 
-    pos = xbpm.positions.get()
+    pos = xbpm.position.get()
     assert np.isnan(pos[0])
     assert pos[1] == pytest.approx(0.3e-3)
-    assert xbpm.positions.unit() == "m"
+    assert xbpm.position.unit() == "m"
 
 
 @pytest.mark.parametrize(
@@ -161,7 +161,7 @@ def test_controlsystem_bpm_array_with_single_plane_bpm(install_test_package):
     sr = Accelerator.from_dict(_single_plane_bpm_config())
     bpms = sr.live.diagnostic.bpm.get_array("BPM")
 
-    pos = bpms.positions.get()
+    pos = bpms.position.get()
     assert pos.shape == (3, 2)
     assert np.isnan(pos[2, 0])
     assert np.allclose(pos[:2], [[0.1e-3, -0.1e-3], [0.2e-3, -0.2e-3]])
@@ -196,4 +196,4 @@ def test_controlsystem_bpm_array_without_horizontal_plane(install_test_package):
 
     assert np.isnan(bpms.h.get()).all()
     assert np.allclose(bpms.v.get(), [0.3e-3])
-    assert bpms.positions.get().shape == (1, 2)
+    assert bpms.position.get().shape == (1, 2)
