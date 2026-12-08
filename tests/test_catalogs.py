@@ -60,7 +60,7 @@ def test_inline_catalog_is_supported(install_test_package):
     )
 
     bpm = sr.live.diagnostic.bpm.get("BPM_C02-01")
-    assert np.allclose(bpm.positions.get(), np.array([0.0, 0.0]))
+    assert np.allclose(bpm.position.get(), np.array([0.0, 0.0]))
 
 
 @pytest.mark.parametrize(
@@ -185,7 +185,7 @@ def test_indexed_catalog_entry_extracts_scalar_from_vector_attribute(install_tes
     )
 
     bpm = sr.live.diagnostic.bpm.get("BPM_TEST")
-    positions = bpm.positions.get()
+    positions = bpm.position.get()
     # Device values are in mm, PyAML returns SI (m)
     assert np.isclose(positions[0], 1.5e-3)
     assert np.isclose(positions[1], -0.3e-3)

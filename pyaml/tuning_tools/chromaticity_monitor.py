@@ -388,7 +388,7 @@ class ChromaticityMonitor(MeasurementTool, DynamicValidation):
                     Q[i] += tune
                     cb_data = {"step": i, "avg_step": j, "rf": float(f0 + f), "tune": tune}
                     if bpms is not None:
-                        orb = bpms.positions.get()
+                        orb = bpms.position.get()
                         orbit[i] += orb
                         cb_data["orbit"] = orb
                     self._callback_data = cb_data

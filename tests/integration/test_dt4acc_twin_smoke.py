@@ -118,12 +118,12 @@ def deactivated_test_orbit_correction(config_key: str):
         vcorr = control_mode.magnet.get_array("vcorrectors")
         print(f"HCORR={hcorr.strength.get()}")
         print(f"VCORR={vcorr.strength.get()}")
-        ref_h, ref_v = bpms.positions.get().T
+        ref_h, ref_v = bpms.position.get().T
         reference = np.concat((ref_h, ref_v))
         # mangle orbit
         hcorr.strength.set(hcorr.strength.get() + std_kick * np.random.normal(size=len(hcorr)))
         vcorr.strength.set(vcorr.strength.get() + std_kick * np.random.normal(size=len(vcorr)))
-        positions_bc = bpms.positions.get()
+        positions_bc = bpms.position.get()
         std_bc = np.std(positions_bc, axis=0)
         print(f"R.m.s. orbit before correction H: {1e6 * std_bc[0]: .1f} µm, V: {1e6 * std_bc[1]: .1f} µm.")
         orbit_correction.correct(reference=reference)

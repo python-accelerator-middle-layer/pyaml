@@ -167,7 +167,7 @@ plt.show()
 # Reset correctors to zero
 hcorr.strength.set(np.zeros(len(hcorr)))
 vcorr.strength.set(np.zeros(len(vcorr)))
-ref_h, ref_v = SR.get_bpms("BPM").positions.get().T
+ref_h, ref_v = bpms.position.get().T
 reference = np.concatenate((ref_h, ref_v))
 
 # Add random kicks to simulate a distorted orbit
@@ -180,7 +180,7 @@ vcorr.strength.set(vcorr.strength.get() + std_kick * np.random.normal(size=len(v
 # In[10]:
 
 
-positions_bc = bpms.positions.get()
+positions_bc = bpms.position.get()
 std_bc = np.std(positions_bc, axis=0)
 print(f"R.m.s. orbit before correction — H: {1e6 * std_bc[0]:.1f} µm, V: {1e6 * std_bc[1]:.1f} µm")
 
@@ -231,7 +231,7 @@ sleep(wait_time)
 # In[13]:
 
 
-positions_ac = bpms.positions.get()
+positions_ac = bpms.position.get()
 std_ac = np.std(positions_ac, axis=0)
 print(f"R.m.s. orbit after correction  — H: {1e6 * std_ac[0]:.1f} µm, V: {1e6 * std_ac[1]:.1f} µm")
 

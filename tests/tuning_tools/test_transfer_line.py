@@ -36,7 +36,7 @@ def test_transfer_line():
     hcorr.strength.set(hcorr.strength.get() + std_kick * numpy.random.normal(size=len(hcorr)))
     vcorr.strength.set(vcorr.strength.get() + std_kick * numpy.random.normal(size=len(vcorr)))
 
-    orbit = tl2.design.diagnostic.bpm.get_array("BPMS").positions
+    orbit = tl2.design.diagnostic.bpm.get_array("BPMS").position
     assert numpy.allclose(numpy.std(orbit.get(), axis=0), [1.78288459e-05, 3.57986943e-05])
 
     tl2.design.tool.orbit.correct()
@@ -44,4 +44,4 @@ def test_transfer_line():
 
     assert numpy.allclose(numpy.std(orbit.get(), axis=0), [7.51291713e-07, 7.24545959e-07])
 
-    assert numpy.allclose(orbit.get()[2], tl2.design.diagnostic.bpm.get("BPM_QD5").positions.get())
+    assert numpy.allclose(orbit.get()[2], tl2.design.diagnostic.bpm.get("BPM_QD5").position.get())

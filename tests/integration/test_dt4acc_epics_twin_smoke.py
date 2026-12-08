@@ -95,7 +95,7 @@ def test_epics_twin_reads_bpm_positions():
     failures = []
     for bpm in bpms:
         try:
-            positions = np.asarray(bpm.positions.get(), dtype=float)
+            positions = np.asarray(bpm.position.get(), dtype=float)
         except Exception as exc:  # noqa: BLE001 - report all unavailable PVs at once.
             failures.append(f"{bpm.get_name()}: {type(exc).__name__}: {exc}")
             continue
