@@ -307,10 +307,12 @@ class OrbitResponseMatrix(MeasurementTool, DynamicValidation):
         orm_data_model = {
             "matrix": data["matrix"],
             "variable_names": data["input_names"],
+            "variable_deltas": data["inputs_delta"],
             "observable_names": observable_names,
             "rf_response": None,
             "variable_planes": variable_planes,
             "observable_planes": observable_planes,
+            "bipolar": data["bipolar"],
         }
 
         orm_data = OrbitResponseMatrixData(**orm_data_model)
