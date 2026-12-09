@@ -1,3 +1,4 @@
+import json
 import logging
 from pathlib import Path
 
@@ -5,7 +6,7 @@ from pyaml.accelerator import Accelerator
 from pyaml.common.constants import Action
 
 
-def test_tuning_orm():
+def test_tuning_orm(tmp_path):
     logging.getLogger("pyaml.tuning_tools").setLevel(logging.WARNING)
 
     parent_folder = Path(__file__).parent
@@ -22,6 +23,7 @@ def test_tuning_orm():
         actions.append(action)
         return True
 
+    reference_frequency = dispersion.rf_plant.frequency.get()
     dispersion.measure(callback=callback)
 
     # check callback actions:
@@ -37,3 +39,11 @@ def test_tuning_orm():
 
     assert len(dispersion_data["frequency_response_x"]) == len(bpms)
     assert len(dispersion_data["frequency_response_y"]) == len(bpms)
+    assert dispersion_data["reference_frequency"] == reference_frequency
+    assert dispersion_data["observable_names"] == bpms.names()
+
+    save_path = tmp_path / "dispersion.json"
+    dispersion.save(save_path)
+    saved_data = json.loads(save_path.read_text())
+    assert saved_data["reference_frequency"] == reference_frequency
+    assert saved_data["observable_names"] == bpms.names()
