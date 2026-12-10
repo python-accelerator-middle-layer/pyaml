@@ -133,6 +133,7 @@ class Dispersion(MeasurementTool, DynamicValidation):
             send_callback=callback,
         )
         interface.set_wait_time = set_waiting_time
+        reference_frequency = self.rf_plant.frequency.get()
 
         generator = measure_dispersion(
             interface=interface,
@@ -180,10 +181,12 @@ class Dispersion(MeasurementTool, DynamicValidation):
         dispersion_data = measurement.dispersion_data
         # contains also pre-processed data
 
-        # dispersion_data.output_names = self.element_holder.diagnostic.bpm.get_array(
-        #     self.bpm_array_name
-        # ).names()
+        observable_names = self.bpms.names()
+
         self.latest_measurement.update(dispersion_data.model_dump())
+
+        extra_data = {"observable_names": observable_names, "reference_frequency": reference_frequency}
+        self.latest_measurement.update(extra_data)
 
         return True
 
