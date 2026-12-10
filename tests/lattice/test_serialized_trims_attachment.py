@@ -35,7 +35,7 @@ def test_serialized_trim_simulator_attachment(tmp_path):
     assert trim.peer is simulator
     assert simulator.get_at_elems(trim) == simulator.get_at_elems(attached[1])
     assert trim.hardware.unit() == "trim A"
-    np.testing.assert_allclose(attached.strengths.get(), [0.01, 0.01])
+    np.testing.assert_allclose(attached.magnets.strength.get(), [0.01, 0.01])
     assert trim.strength.get() == 0
     attached.hardware.set(1.0)
     trim.hardware.set(-0.25)
@@ -47,11 +47,11 @@ def test_serialized_trim_simulator_attachment(tmp_path):
     trim.strength.set(1.0)
     assert attached.hardware.get() == pytest.approx(2.0)
     assert trim.hardware.get() == pytest.approx(-0.1)
-    attached.strengths.set(model.compute_strengths([1.0]))
+    attached.magnets.strength.set(model.compute_strengths([1.0]))
     assert trim.hardware.get() == pytest.approx(-0.1)
     attached[1].strength.set(model.compute_strengths([2.0])[1])
     assert trim.hardware.get() == pytest.approx(-0.1)
-    attached.hardwares.set(np.array([1.0, 1.0]))
+    attached.magnets.hardware.set(np.array([1.0, 1.0]))
     assert trim.hardware.get() == pytest.approx(-0.1)
     for index, member in enumerate(attached):
         total = RWStrengthScalar(simulator.get_at_elems(member), member.polynom, model.get_sub_model(index))
