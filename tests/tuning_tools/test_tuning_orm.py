@@ -34,6 +34,8 @@ def test_tuning_orm():
     orm_data = orm.get()
     orm_shape = np.array(orm_data["matrix"]).shape
     assert orm_shape == (2 * len(bpms), 8)
+    assert orm_data["variable_deltas"] == [orm.corrector_delta] * orm_shape[1]
+    assert orm_data["bipolar"] is True
 
     # check callback actions:
     assert Action.BEFORE_BPM_READING in actions
@@ -48,3 +50,6 @@ def test_tuning_orm():
 
         # load saved file
         element_holder.tool.orbit.load(f.name)
+        loaded_data = element_holder.tool.orbit.response_matrix
+        assert loaded_data.variable_deltas == orm_data["variable_deltas"]
+        assert loaded_data.bipolar is orm_data["bipolar"]

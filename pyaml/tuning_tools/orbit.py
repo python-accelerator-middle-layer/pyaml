@@ -198,6 +198,8 @@ class Orbit(TuningTool, DynamicValidation):
         m["input_planes"] = m.pop("variable_planes")
         m["output_planes"] = m.pop("observable_planes")
         m.pop("type", None)
+        m.pop("bipolar", None)
+        m.pop("variable_deltas", None)
         self._response_matrix = mat
         self._pySC_response_matrix = pySC_ResponseMatrix.model_validate(m)
 

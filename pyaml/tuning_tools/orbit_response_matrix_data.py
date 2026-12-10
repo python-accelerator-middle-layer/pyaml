@@ -32,6 +32,12 @@ class OrbitResponseMatrixData(ResponseMatrixData, DynamicValidation):
         per radian.
     variable_names : list[str] or None
         Names of the response-matrix variables, typically orbit correctors.
+    variable_deltas : list[float] or None
+        Deltas of the response-matrix variables used for the response-matrix
+        calculation/measurement, typically orbit correctors. Can be None if
+        not available. In case of a bipolar measurement, the variables are
+        changed by +delta/2 and -delta/2. If the variables correspond to
+        orbit correctors, the unit is radians.
     observable_names : list[str]
         Names of the response-matrix observables, typically beam position
         monitors.
