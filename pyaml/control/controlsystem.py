@@ -321,7 +321,7 @@ class ControlSystem(ElementHolder, metaclass=ABCMeta):
 
     def _fill_serialized_magnets_with_trims(self, magnets: SerializedMagnetsWithTrims) -> None:
         """Bind the shared main supply and each independent trim supply."""
-        main_device = self.get_device_access(magnets.model.get_device_names()[0])
+        main_device = self.get_si_device_access(magnets.model.get_device_names()[0], _hardware_unit(magnets.model))
         currents, strengths = [], []
         for index in range(magnets.get_nb_magnets()):
             sub_model = magnets.model.get_sub_model(index)
@@ -330,7 +330,7 @@ class ControlSystem(ElementHolder, metaclass=ABCMeta):
 
         trim_currents, trim_strengths = [], []
         for trim, magnet in zip(magnets.model.trims, magnets.get_trim_magnets(), strict=True):
-            device = self.get_device_access(trim.powerconverter)
+            device = self.get_si_device_access(trim.powerconverter, _hardware_unit(magnet.model))
             sub_model = magnets.model.get_sub_model(magnets.names().index(trim.element))
             trim_currents.append(RWHardwareScalar(magnet.model, device))
             trim_strengths.append(RWStrengthTrim(sub_model, main_device, device, trim.trim_factor))
