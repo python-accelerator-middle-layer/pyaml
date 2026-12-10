@@ -23,6 +23,7 @@ def trim_setup():
     model.compute_strengths.side_effect = lambda currents: np.asarray(currents) ** 3 + 7.0
     model.compute_hardware_values.side_effect = lambda strengths: np.cbrt(np.asarray(strengths) - 7.0)
     main = Mock(spec=DeviceAccess)
+    main.unit.return_value = "A"
     main.get.return_value = 2.0
     trim = Mock(spec=DeviceAccess)
     trim.get.return_value = 0.5
@@ -86,7 +87,7 @@ def attached_trim_controls(trim_setup, monkeypatch):
     monkeypatch.setattr(controls, "get_device_access", devices.__getitem__)
     model = LinearSerializedMagnetWithTrimsModel(
         curves=InlineCurve([[0, 0], [1, 1], [2, 4], [3, 9]]),
-        trims=[TrimCoil("D2", "T2", "trim/current", trim_factor=-2, hardware_unit="trim A")],
+        trims=[TrimCoil("D2", "T2", "trim/current", trim_factor=-2, hardware_unit="A")],
         powerconverter="main/current",
         unit="rad",
         hardware_unit="A",
@@ -106,12 +107,12 @@ def test_control_attachment_and_independent_trim_supply(attached_trim_controls):
     assert attached.names() == ["D1", "D2"]
     assert attached.get_trim_magnets() == [trim]
     assert trim.peer is controls
-    assert trim.hardware.unit() == "trim A"
+    assert trim.hardware.unit() == "A"
     assert trim.strength.unit() == "rad"
     assert trim.strength.get() == pytest.approx(1.5)
 
     attached.strength.set(model.compute_mean_strength(2.0))
-    np.testing.assert_allclose(attached.hardwares.get(), [2.0, 2.0])
+    np.testing.assert_allclose(attached.magnets.hardware.get(), [2.0, 2.0])
     assert trim.hardware.get() == pytest.approx(-0.25)
     assert trim.strength.get() == pytest.approx(2.5)
     trim_device.set.assert_not_called()
@@ -139,8 +140,8 @@ def test_control_array_with_trim_uses_scalar_strengths(attached_trim_controls, m
     array = MagnetArray("mixed", magnets)
     main_strength = model.compute_mean_strength(2.0) if use_family else model.compute_strengths([2.0])[1]
 
-    array.strengths.set([1.0, main_strength])
+    array.strength.set([1.0, main_strength])
 
-    np.testing.assert_allclose(array.strengths.get(), [1.0, main_strength])
+    np.testing.assert_allclose(array.strength.get(), [1.0, main_strength])
     main_device.set.assert_called_once_with(pytest.approx(2.0))
     trim_device.set.assert_called_once_with(pytest.approx(-0.1))
