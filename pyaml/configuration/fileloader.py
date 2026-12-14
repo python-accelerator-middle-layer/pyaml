@@ -31,7 +31,24 @@ logger = logging.getLogger(__name__)
 
 LOCATION_KEY = "__location__"
 FIELD_LOCATIONS_KEY = "__fieldlocations__"
-RESOLVER_PATTERN = re.compile(r"\$\{([^{}]+)\}")
+RESOLVER_PATTERN = re.compile(r"\$\{([^{}]+)\}|\$include\(([^()]*)\)")
+
+
+def _resolver_expression(match: re.Match[str]) -> str:
+    """Normalize either resolver syntax to a registry expression."""
+    if match.group(1) is not None:
+        return match.group(1).strip()
+    return f"include:{match.group(2).strip()}"
+
+
+def include_reference(value: Any) -> str | None:
+    """Return the path from a full include expression, or None."""
+    if not isinstance(value, str) or (match := RESOLVER_PATTERN.fullmatch(value)) is None:
+        return None
+    prefix, separator, payload = _resolver_expression(match).partition(":")
+    if separator and prefix.strip() == "include":
+        return payload.strip()
+    return None
 
 
 class RootFolder:
@@ -456,8 +473,9 @@ class ConfigLoader(ABC):
         Expand resolver expressions and file references in a string.
 
         If the entire string is a resolver expression (for example
-        ``"${env:HOME}"`` or ``"${include:config.yaml}"``), the resolved value is
+        ``"${env:HOME}"`` or ``"$include( config.yaml )"``), the resolved value is
         returned directly and may be of any type.
+        The legacy ``"${include:config.yaml}"`` syntax is also supported.
 
         Resolver expressions embedded inside a larger string are interpolated
         into the surrounding text. Only scalar values may be interpolated;
@@ -476,7 +494,7 @@ class ConfigLoader(ABC):
 
         full_match = RESOLVER_PATTERN.fullmatch(value)
         if full_match:
-            return self._resolve_resolver_expression(full_match.group(1).strip())
+            return self._resolve_resolver_expression(_resolver_expression(full_match))
 
         # Handle embedded case
         def replace(match: re.Match[str]) -> str:
@@ -493,11 +511,12 @@ class ConfigLoader(ABC):
             str
                 String representation of the resolved scalar value.
             """
-            resolved = self._resolve_resolver_expression(match.group(1).strip())
+            expression = _resolver_expression(match)
+            resolved = self._resolve_resolver_expression(expression)
 
             if isinstance(resolved, (dict, list)):
                 raise PyAMLException(
-                    f"Resolver '{match.group(1)}' returned a {type(resolved).__name__}, "
+                    f"Resolver '{expression}' returned a {type(resolved).__name__}, "
                     "which cannot be interpolated into a string."
                 )
 
@@ -571,11 +590,7 @@ class ConfigLoader(ABC):
         expanded: list[Any] = []
 
         for item in items:
-            is_include = (
-                isinstance(item, str)
-                and (match := RESOLVER_PATTERN.fullmatch(item)) is not None
-                and match.group(1).strip().startswith("include:")
-            )
+            is_include = include_reference(item) is not None
 
             value = self.expand(item)
 

@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -5,6 +6,7 @@ import pytest
 from pyaml import PyAMLConfigException
 from pyaml.accelerator import Accelerator
 from pyaml.configuration import ConfigurationManager
+from pyaml.configuration.restfetcher import fetch_remote_config
 
 
 def test_configuration_manager_add_from_dict(
@@ -212,7 +214,8 @@ def test_configuration_manager_rejects_duplicate_names(
         manager.add({"simulators": [simulator_fragment_factory("design")]})
 
 
-def test_configuration_manager_adds_remote_source_with_relative_includes(http_config_server):
+@pytest.mark.parametrize("expression", ["${include:fragments/simulators.json}", "$include( fragments/simulators.json )"])
+def test_configuration_manager_adds_remote_source_with_relative_includes(http_config_server, expression):
     manager = ConfigurationManager()
     routes = {
         "/configs/base.yaml": """
@@ -235,6 +238,7 @@ devices: []
 ]
 """,
     }
+    routes["/configs/base.yaml"] = routes["/configs/base.yaml"].replace("${include:fragments/simulators.json}", expression)
 
     with http_config_server(routes) as base_url:
         manager.add(f"{base_url}/configs/base.yaml")
@@ -242,6 +246,33 @@ devices: []
         assert manager.settings()["facility"] == "Remote Facility"
         assert manager.keys("simulators") == ["design"]
         assert manager.get("simulators", "design")["lattice"] == f"{base_url}/configs/lattices/ebs.mat"
+
+
+@pytest.mark.parametrize("include_locations", [False, True])
+@pytest.mark.parametrize("syntax", ["${include:%s}", "$include( %s )"])
+def test_remote_includes_expand_nested_lists_and_mappings(http_config_server, syntax, include_locations):
+    routes = {
+        "/configs/base.json": json.dumps(
+            {"values": ["start", syntax % "fragments/items.yaml", ["nested"], "end"], "child": syntax % "fragments/child.json"}
+        ),
+        "/configs/fragments/items.yaml": f"- one\n- {syntax % 'more.yaml'}\n",
+        "/configs/fragments/more.yaml": "- two\n",
+        "/configs/fragments/child.json": '{"answer": 42}',
+    }
+
+    with http_config_server(routes) as base_url:
+        result, _ = fetch_remote_config(f"{base_url}/configs/base.json", include_locations=include_locations)
+
+    assert result["values"] == ["start", "one", "two", ["nested"], "end"]
+    assert result["child"]["answer"] == 42
+
+
+def test_remote_function_include_detects_cycles(http_config_server):
+    routes = {"/a.yaml": "child: $include( b.yaml )\n", "/b.yaml": "child: $include( a.yaml )\n"}
+
+    with http_config_server(routes) as base_url:
+        with pytest.raises(PyAMLConfigException, match="Circular remote configuration inclusion"):
+            fetch_remote_config(f"{base_url}/a.yaml")
 
 
 def test_configuration_manager_reports_remote_fetch_failures(http_config_server):

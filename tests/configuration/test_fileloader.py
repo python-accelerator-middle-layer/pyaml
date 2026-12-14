@@ -121,16 +121,24 @@ def test_load_nested_json(tmp_path):
     assert result["child"]["answer"] == 42
 
 
-def test_load_include_resolver_loads_nested_file(tmp_path):
+@pytest.mark.parametrize("include_locations", [False, True])
+@pytest.mark.parametrize(
+    "expression",
+    ["${include:subdir/child file.yaml}", "$include(subdir/child file.yaml)", "$include(  subdir/child file.yaml  )"],
+)
+@pytest.mark.parametrize("format", ["yaml", "json"])
+def test_load_include_resolver_loads_nested_file(tmp_path, expression, format, include_locations):
     ROOT.set(tmp_path)
 
     (tmp_path / "subdir").mkdir()
-    (tmp_path / "subdir" / "child.yaml").write_text("answer: 42\n")
-    (tmp_path / "parent.yaml").write_text('target: "${include:subdir/child.yaml}"\n')
+    (tmp_path / "subdir" / "child file.yaml").write_text("answer: 42\n")
+    content = f"target: {expression}\n" if format == "yaml" else json.dumps({"target": expression})
+    (tmp_path / f"parent.{format}").write_text(content)
 
-    result = load("parent.yaml")
+    result = load(f"parent.{format}", include_locations=include_locations)
 
     assert result["target"]["answer"] == 42
+    assert (LOCATION_KEY in result["target"]) == include_locations
 
 
 def test_load_env_resolver_resolves_environment_variable(tmp_path, monkeypatch):
@@ -188,11 +196,12 @@ def test_load_path_resolver_resolves_without_loading_file(tmp_path):
     assert result["target"] == str((tmp_path / "subdir" / "missing.json").resolve())
 
 
-def test_load_interpolated_include_resolver_inside_string_raises(tmp_path):
+@pytest.mark.parametrize("expression", ["${include:child.yaml}", "$include( child.yaml )"])
+def test_load_interpolated_include_resolver_inside_string_raises(tmp_path, expression):
     ROOT.set(tmp_path)
 
     (tmp_path / "child.yaml").write_text("answer: 42\n")
-    (tmp_path / "config.yaml").write_text('value: "prefix-${include:child.yaml}-suffix"\n')
+    (tmp_path / "config.yaml").write_text(f'value: "prefix-{expression}-suffix"\n')
 
     with pytest.raises(PyAMLException, match="cannot be interpolated into a string"):
         load("config.yaml")
@@ -207,16 +216,18 @@ def test_load_interpolation_unknown_resolver_raises(tmp_path):
         load("config.yaml")
 
 
-def test_load_list_include_extends_list(tmp_path):
+@pytest.mark.parametrize("expression", ["${include:items.yaml}", "$include(items.yaml)", "$include( items.yaml )"])
+def test_load_list_include_extends_list(tmp_path, expression):
     ROOT.set(tmp_path)
 
     (tmp_path / "items.yaml").write_text("- one\n- two\n")
 
     (tmp_path / "parent.yaml").write_text(
-        """
+        f"""
     values:
     - start
-    - ${include:items.yaml}
+    - {expression}
+    - [nested]
     - end
     """.strip()
     )
@@ -227,6 +238,7 @@ def test_load_list_include_extends_list(tmp_path):
         "start",
         "one",
         "two",
+        ["nested"],
         "end",
     ]
 
@@ -271,11 +283,20 @@ def test_load_invalid_json_raises_pyaml_exception(tmp_path):
         load("bad.json")
 
 
-def test_load_circular_include_raises_pyaml_exception(tmp_path):
+@pytest.mark.parametrize("syntax", ["${include:%s}", "$include( %s )"])
+def test_load_circular_include_raises_pyaml_exception(tmp_path, syntax):
     ROOT.set(tmp_path)
 
-    (tmp_path / "a.yaml").write_text("b: ${include:b.yaml}\n")
-    (tmp_path / "b.yaml").write_text("a: ${include:a.yaml}\n")
+    (tmp_path / "a.yaml").write_text(f"b: {syntax % 'b.yaml'}\n")
+    (tmp_path / "b.yaml").write_text(f"a: {syntax % 'a.yaml'}\n")
 
     with pytest.raises(PyAMLException, match="Circular file inclusion"):
         load("a.yaml")
+
+
+def test_load_function_include_preserves_missing_file_error(tmp_path):
+    ROOT.set(tmp_path)
+    (tmp_path / "config.yaml").write_text("child: $include( missing.yaml )\n")
+
+    with pytest.raises(FileNotFoundError, match="missing.yaml"):
+        load("config.yaml")

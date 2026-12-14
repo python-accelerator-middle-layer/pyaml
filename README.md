@@ -21,6 +21,23 @@ Install from PyPI:
 pip install accelerator-middle-layer
 ```
 
+## Configuration includes
+
+Use `$include(filename)` to include YAML or JSON configuration fragments:
+
+```yaml
+arrays: $include( arrays.yaml )
+devices: $include( devices.yaml )
+```
+
+Spaces around the filename are optional. This syntax works in local and HTTP(S)
+configurations, and included lists are flattened when used as list entries.
+In JSON, write the expression as a string: `"devices": "$include( devices.json )"`.
+
+The existing `${include:devices.yaml}` syntax remains supported. If adding a
+space after its colon in YAML, quote the expression (`"${include: devices.yaml}"`)
+to avoid a YAML parsing error.
+
 ## Development
 
 To contribute to pyAML, clone the repository and install it with the development and testing dependencies:
