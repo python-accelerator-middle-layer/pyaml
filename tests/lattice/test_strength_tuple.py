@@ -15,15 +15,18 @@ from pyaml.magnet.vcorrector import VCorrector
 def total():
     accessor = Mock(spec=ReadWriteFloatScalar)
     accessor.unit.return_value = "rad"
+    accessor.get.return_value = 3.0
+    accessor.set.side_effect = lambda value: setattr(accessor.get, "return_value", value)
     return accessor
 
 
 def test_initialization_and_paired_writes(total):
-    strengths = RWStrengthTuple(total, initial=(2.0, 0.5))
-    total.set.assert_called_once_with(2.5)
+    total.get.return_value = 2.5
+    strengths = RWStrengthTuple(total, initial_main=2.0)
+    total.set.assert_not_called()
+    total.get.assert_not_called()
     assert strengths.get() == (2.0, 0.5)
     assert isinstance(strengths.get(), tuple)
-    total.get.assert_not_called()
 
     assert strengths.unit() == "rad"
     total.unit.return_value = "1/m"
@@ -58,11 +61,7 @@ def test_initialization_and_paired_writes(total):
     ],
 )
 def test_invalid_pairs_do_not_write(total, values, error):
-    with pytest.raises(error):
-        RWStrengthTuple(total, initial=values)
-    total.set.assert_not_called()
-
-    strengths = RWStrengthTuple(total, initial=(1, 2))
+    strengths = RWStrengthTuple(total, initial_main=1)
     total.set.reset_mock()
     with pytest.raises(error):
         strengths.set(values)
@@ -70,18 +69,16 @@ def test_invalid_pairs_do_not_write(total, values, error):
     assert strengths.get() == (1, 2)
 
 
-def test_failed_writes_preserve_pair(total):
-    strengths = RWStrengthTuple(total, initial=(1, 2))
+def test_failed_writes_preserve_main(total):
+    strengths = RWStrengthTuple(total, initial_main=1)
     total.set.side_effect = RuntimeError("write failed")
     with pytest.raises(RuntimeError, match="write failed"):
         strengths.set((3, 4))
     assert strengths.get() == (1, 2)
-    with pytest.raises(RuntimeError, match="write failed"):
-        RWStrengthTuple(total, initial=(3, 4))
 
 
 def test_waiting_has_no_side_effects(total):
-    strengths = RWStrengthTuple(total, initial=(1, 2))
+    strengths = RWStrengthTuple(total, initial_main=1)
     total.reset_mock()
     with pytest.raises(NotImplementedError):
         strengths.set_and_wait((3, 4))
@@ -93,9 +90,14 @@ def test_waiting_has_no_side_effects(total):
 @pytest.mark.parametrize("lengths", [(0.0,), (0.4,), (0.0, 0.0), (0.2, 0.6)])
 def test_lattice_integration(polynom, lengths):
     elements = [at.Dipole(f"B{i}", length, 0.01 * (i + 1)) for i, length in enumerate(lengths)]
+    initial_coefficients = [0.2 * (i + 1) for i in range(len(elements))]
+    for element, coefficient in zip(elements, initial_coefficients, strict=True):
+        getattr(element, polynom.attName)[0] = coefficient
     model = IdentityMagnetModel(physics="COR", unit="rad")
     total = RWStrengthScalar(elements, polynom, model)
-    strengths = RWStrengthTuple(total, initial=(0.03, 0.005))
+    strengths = RWStrengthTuple(total, initial_main=0.03)
+    assert [getattr(e, polynom.attName)[0] for e in elements] == initial_coefficients
+    strengths.set((0.03, 0.005))
     effective_length = sum(lengths) or len(lengths)
     bend = sum(e.BendingAngle for e in elements) if polynom.attName == "PolynomB" else 0.0
 
@@ -114,8 +116,9 @@ def test_lattice_integration(polynom, lengths):
     check_total(0.023)
     assert [e.BendingAngle for e in elements] == [0.01 * (i + 1) for i in range(len(elements))]
 
-    # The tuple owns the decomposition; an explicit paired write restores its total.
-    total.set(0.1)
-    assert strengths.get() == (0.02, 0.003)
+    # External changes affect the trim contribution and are not overwritten on read.
+    for element in elements:
+        getattr(element, polynom.attName)[0] = (0.1 - bend) / (polynom.sign * effective_length)
+    assert strengths.get() == pytest.approx((0.02, 0.08))
     strengths.set(strengths.get())
-    check_total(0.023)
+    check_total(0.1)

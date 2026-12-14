@@ -321,34 +321,34 @@ class RWStrengthTuple:
     total_accessor : abstract.ReadWriteFloatScalar
         Accessor for the total integrated strength. It owns the conversion to
         lattice coefficients, including signs, lengths, and bending angles.
-    initial : tuple[float, float]
-        Initial contributions in the underlying accessor's unit. Construction
-        writes their sum to the underlying accessor once.
+    initial_main : float
+        Initial main contribution in the underlying accessor's unit.
+        Construction does not read or write the lattice.
 
     Notes
     -----
-    ``get()`` returns their stored values, not a decomposition of lattice readback.
-    All writes must go through this tuple: direct writes to the underlying
-    accessor are unsupported. ``set(pair)`` reapplies the authoritative total.
+    Only the main contribution is stored. ``get()`` reads the total from the
+    lattice and computes trim = total - main. Direct lattice changes are thus
+    attributed to the trim contribution, leaving the main strength unchanged.
 
-    A successful write stores the new pair only after the underlying write
-    returns. On failure the stored pair is unchanged; any partial effects of a
-    failing underlying accessor cannot be rolled back here.
+    A successful write stores the new main only after the underlying write
+    returns. On failure the stored main is unchanged; any partial effects of a
+    failing underlying accessor remain visible through the total readback.
     """
 
-    def __init__(self, total_accessor: abstract.ReadWriteFloatScalar, initial: tuple[float, float]):
+    def __init__(self, total_accessor: abstract.ReadWriteFloatScalar, initial_main: float):
         self._total_accessor = total_accessor
-        self.set(initial)
+        self._main = initial_main
 
     def get(self) -> tuple[float, float]:
-        """Return an immutable pair of the stored contributions."""
-        return self._values
+        """Return the stored main contribution and the trim derived from the lattice."""
+        return self._main, self._total_accessor.get() - self._main
 
     def set(self, values: tuple[float, float]):
-        """Write the sum of the supplied pair (main, trim), then store its contributions."""
+        """Write the sum of the supplied pair (main, trim), then store the main."""
         main, trim = values
         self._total_accessor.set(main + trim)
-        self._values = values
+        self._main = main
 
     def unit(self) -> str:
         """Return the shared physical unit of both contributions."""
@@ -374,7 +374,7 @@ class RWStrengthTrim(abstract.ReadWriteFloatScalar):
         self._strengths = strengths
 
     def get(self) -> float:
-        """Return the stored trim strength."""
+        """Return the trim strength derived from the lattice."""
         return self._strengths.get()[1]
 
     def set(self, value: float):

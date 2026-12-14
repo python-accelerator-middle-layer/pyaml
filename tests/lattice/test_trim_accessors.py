@@ -13,12 +13,13 @@ def test_strength_trim_preserves_main_and_updates_lattice():
     element = at.Dipole("BEND", 0.4, 0.02)
     model = IdentityMagnetModel(physics="COR", unit="rad")
     total = RWStrengthScalar([element], HCorrector.polynom, model)
-    strengths = RWStrengthTuple(total, initial=(0.03, 0.005))
+    total.set(0.035)
+    strengths = RWStrengthTuple(total, initial_main=0.03)
     trim = RWStrengthTrim(strengths)
 
-    assert trim.get() == 0.005
+    assert trim.get() == pytest.approx(0.005)
     trim.set(-0.002)
-    assert strengths.get() == (0.03, -0.002)
+    assert strengths.get() == pytest.approx((0.03, -0.002))
     assert total.get() == pytest.approx(0.028)
     assert element.PolynomB[0] == pytest.approx(-0.02)
     assert element.BendingAngle == 0.02
@@ -31,7 +32,9 @@ def test_hardware_trim_uses_nonlinear_model_and_signed_scaling():
     model.compute_hardware_values.side_effect = lambda strengths: np.cbrt(np.asarray(strengths) - 7.0)
     model.get_hardware_units.return_value = ["A"]
     total = Mock()
-    strengths = RWStrengthTuple(total, initial=(15.0, 19.0))  # f(2), f(3) - f(2)
+    total.get.return_value = 34.0
+    total.set.side_effect = lambda value: setattr(total.get, "return_value", value)
+    strengths = RWStrengthTuple(total, initial_main=15.0)  # f(2), f(3) - f(2)
     trim_strength = RWStrengthTrim(strengths)
     hardware = RWHardwareTrim(strengths, model, trim_factor=-2.0)
 
@@ -57,7 +60,8 @@ def test_hardware_trim_uses_nonlinear_model_and_signed_scaling():
 
 def test_failed_hardware_conversion_preserves_strengths():
     total = Mock()
-    strengths = RWStrengthTuple(total, initial=(1.0, 0.2))
+    total.get.return_value = 1.2
+    strengths = RWStrengthTuple(total, initial_main=1.0)
     total.set.reset_mock()
     model = Mock()
     model.compute_hardware_values.side_effect = ValueError("conversion failed")
@@ -65,5 +69,5 @@ def test_failed_hardware_conversion_preserves_strengths():
 
     with pytest.raises(ValueError, match="conversion failed"):
         hardware.set(0.5)
-    assert strengths.get() == (1.0, 0.2)
+    assert strengths.get() == pytest.approx((1.0, 0.2))
     total.set.assert_not_called()
