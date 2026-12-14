@@ -345,7 +345,7 @@ class RWStrengthTuple:
         return self._values
 
     def set(self, values: tuple[float, float]):
-        """Write the sum of the supplied pair, then store its contributions."""
+        """Write the sum of the supplied pair (main, trim), then store its contributions."""
         main, trim = values
         self._total_accessor.set(main + trim)
         self._values = values
