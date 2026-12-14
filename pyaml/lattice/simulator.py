@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import at
+import numpy as np
 
 from pyaml.diagnostics.bpm import BPM
 
@@ -303,18 +304,27 @@ class Simulator(ElementHolder, DynamicValidation):
             self.magnet.add(magnet)
 
     def _fill_serialized_magnets_with_trims(self, magnets: SerializedMagnetsWithTrims) -> None:
+        total_strengths = [
+            RWStrengthScalar(self.get_at_elems(magnet), magnet.polynom, magnets.model.get_sub_model(index))
+            for index, magnet in enumerate(magnets.get_magnets())
+        ]
+        if magnets.model.trims:
+            magnets.set_energy(self._peer._energy)
+            # Infer a common main current; deviations remain as trim contributions.
+            initial_current = magnets.model.compute_hardware_values(np.array([s.get() for s in total_strengths]))
+            initial_main = magnets.model.compute_strengths(initial_current)
         currents, strengths = [], []
         trim_strengths, trim_currents = {}, {}
         trims_by_element = {trim.element: trim for trim in magnets.model.trims}
         for index, magnet in enumerate(magnets.get_magnets()):
             model = magnets.model.get_sub_model(index)
             elements = self.get_at_elems(magnet)
-            strength = RWStrengthScalar(elements, magnet.polynom, model)
+            strength = total_strengths[index]
             trim = trims_by_element.get(magnet.name)
             if trim is None:
                 current = RWHardwareScalar(elements, magnet.polynom, model)
             else:
-                pair = RWStrengthTuple(strength, (strength.get(), 0.0))
+                pair = RWStrengthTuple(strength, initial_main=initial_main[index])
                 trim_strengths[trim.name] = RWStrengthTrim(pair)
                 trim_currents[trim.name] = RWHardwareTrim(pair, model, trim.trim_factor, hardware_unit=trim.hardware_unit)
                 strength = RWStrengthMain(pair)
