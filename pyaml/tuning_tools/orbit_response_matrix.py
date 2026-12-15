@@ -141,19 +141,19 @@ class OrbitResponseMatrix(MeasurementTool, DynamicValidation):
     def bpms(self) -> "BPMArray":
         """Return the BPM array used for orbit readback."""
         self.check_peer()
-        return self.peer.diagnostic.bpms.get(self.bpm_array_name)
+        return self.peer.diagnostic.bpm.get_array(self.bpm_array_name)
 
     @property
     def hcorrectors(self) -> "MagnetArray":
         """Return the horizontal corrector array used for the measurement."""
         self.check_peer()
-        return self.peer.magnets.get(self.hcorr_array_name)
+        return self.peer.magnet.get_array(self.hcorr_array_name)
 
     @property
     def vcorrectors(self) -> "MagnetArray":
         """Return the vertical corrector array used for the measurement."""
         self.check_peer()
-        return self.peer.magnets.get(self.vcorr_array_name)
+        return self.peer.magnet.get_array(self.vcorr_array_name)
 
     def measure(
         self,
@@ -202,10 +202,12 @@ class OrbitResponseMatrix(MeasurementTool, DynamicValidation):
         sleep_step = sleep_between_step if sleep_between_step is not None else self.sleep_between_step
         sleep_meas = sleep_between_meas if sleep_between_meas is not None else self.sleep_between_meas
 
+        self._register_callback(callback)
         element_holder = self._peer
         interface = pySCInterface(
             element_holder=element_holder,
             bpm_array_name=self.bpm_array_name,
+            send_callback=self.send_callback,
         )
         # TODO handle sleep_meas
         interface.set_wait_time = sleep_step
@@ -229,17 +231,16 @@ class OrbitResponseMatrix(MeasurementTool, DynamicValidation):
         err = None
         idx = 0
         try:
-            self._register_callback(callback)
             self._init_measure("pyaml.tuning_tools.orbit_response_matrix_data")
             for code, measurement in generator:
-                callback_data = {"idx": idx, "response_data": measurement.response_data}
+                self._callback_data = {"idx": idx, "response_data": measurement.response_data}
                 if code is ResponseCode.AFTER_SET:
-                    self.send_callback(Action.APPLY, callback_data)
+                    self.send_callback(Action.APPLY)
                 elif code is ResponseCode.AFTER_GET:
-                    self.send_callback(Action.MEASURE, callback_data)
+                    self.send_callback(Action.MEASURE)
                 elif code is ResponseCode.AFTER_RESTORE:
                     logger.info(f"Measured response of {measurement.last_input}.")
-                    self.send_callback(Action.RESTORE, callback_data)
+                    self.send_callback(Action.RESTORE)
                 idx += 1
         except Exception as ex:
             err = ex
@@ -248,11 +249,8 @@ class OrbitResponseMatrix(MeasurementTool, DynamicValidation):
         finally:
             # Restore steerer strength
             # TODO
-            self.send_callback(
-                Action.RESTORE,
-                {"idx": idx},
-                raiseException=False,
-            )
+            self._callback_data = {"idx": idx}
+            self.send_callback(Action.RESTORE, raiseException=False)
 
         if err is not None:
             raise (err)
@@ -309,10 +307,12 @@ class OrbitResponseMatrix(MeasurementTool, DynamicValidation):
         orm_data_model = {
             "matrix": data["matrix"],
             "variable_names": data["input_names"],
+            "variable_deltas": data["inputs_delta"],
             "observable_names": observable_names,
             "rf_response": None,
             "variable_planes": variable_planes,
             "observable_planes": observable_planes,
+            "bipolar": data["bipolar"],
         }
 
         orm_data = OrbitResponseMatrixData(**orm_data_model)

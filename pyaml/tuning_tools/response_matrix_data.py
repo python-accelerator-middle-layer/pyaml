@@ -35,9 +35,17 @@ class ResponseMatrixData(DynamicValidation):
     variable_names : list[str] or None
         Names of the variables represented by the matrix columns, typically
         actuators. May be ``None`` if the names are unavailable.
+    variable_deltas : list[float] or None
+        Deltas of the response-matrix variables used for the response-matrix
+        calculation/measurement. Can be None if not available. In case of a
+        bipolar measurement, the variables are changed by +delta/2 and
+        -delta/2.
     observable_names : list[str]
         Names of the observables represented by the matrix rows, typically
         measured quantities.
+    bipolar : bool or None
+        Boolean flag that states whether the response matrix calculation or
+        measurement was bipolar. Can be None if not available.
 
     Methods
     -------
@@ -48,6 +56,8 @@ class ResponseMatrixData(DynamicValidation):
     matrix: list[list[float]]
     observable_names: list[str]
     variable_names: list[str] | None = None
+    variable_deltas: list[float] | None = None
+    bipolar: bool | None = None
 
     @staticmethod
     def load(filename: str) -> "ResponseMatrixData":

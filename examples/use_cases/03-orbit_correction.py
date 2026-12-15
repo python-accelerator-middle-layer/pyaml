@@ -84,9 +84,9 @@ print(SR)  # string representation
 # In[4]:
 
 
-bpms = SR.diagnostic.bpms.get("BPM")
-hcorr = SR.magnets.get("HCorr")
-vcorr = SR.magnets.get("VCorr")
+bpms = SR.diagnostic.bpm.get_array("BPM")
+hcorr = SR.magnet.get_array("HCorr")
+vcorr = SR.magnet.get_array("VCorr")
 print(f"BPMs: {len(bpms)}, H correctors: {len(hcorr)}, V correctors: {len(vcorr)}")
 
 
@@ -165,22 +165,22 @@ plt.show()
 
 
 # Reset correctors to zero
-hcorr.strengths.set(np.zeros(len(hcorr)))
-vcorr.strengths.set(np.zeros(len(vcorr)))
-ref_h, ref_v = SR.get_bpms("BPM").positions.get().T
+hcorr.strength.set(np.zeros(len(hcorr)))
+vcorr.strength.set(np.zeros(len(vcorr)))
+ref_h, ref_v = bpms.position.get().T
 reference = np.concatenate((ref_h, ref_v))
 
 # Add random kicks to simulate a distorted orbit
 np.random.seed(1)
 std_kick = 1e-6  # rad
-hcorr.strengths.set(hcorr.strengths.get() + std_kick * np.random.normal(size=len(hcorr)))
-vcorr.strengths.set(vcorr.strengths.get() + std_kick * np.random.normal(size=len(vcorr)))
+hcorr.strength.set(hcorr.strength.get() + std_kick * np.random.normal(size=len(hcorr)))
+vcorr.strength.set(vcorr.strength.get() + std_kick * np.random.normal(size=len(vcorr)))
 
 
 # In[10]:
 
 
-positions_bc = bpms.positions.get()
+positions_bc = bpms.position.get()
 std_bc = np.std(positions_bc, axis=0)
 print(f"R.m.s. orbit before correction — H: {1e6 * std_bc[0]:.1f} µm, V: {1e6 * std_bc[1]:.1f} µm")
 
@@ -231,7 +231,7 @@ sleep(wait_time)
 # In[13]:
 
 
-positions_ac = bpms.positions.get()
+positions_ac = bpms.position.get()
 std_ac = np.std(positions_ac, axis=0)
 print(f"R.m.s. orbit after correction  — H: {1e6 * std_ac[0]:.1f} µm, V: {1e6 * std_ac[1]:.1f} µm")
 
@@ -249,8 +249,8 @@ axes[1].plot(positions_bc[:, 1] * 1e6, label="Before", color="grey", ls="--")
 axes[1].set_ylabel("V position [µm]")
 axes[1].legend()
 
-axes[2].plot(hcorr.strengths.get() * 1e6, label="H correctors")
-axes[2].plot(vcorr.strengths.get() * 1e6, label="V correctors")
+axes[2].plot(hcorr.strength.get() * 1e6, label="H correctors")
+axes[2].plot(vcorr.strength.get() * 1e6, label="V correctors")
 axes[2].set_ylabel("Strength [µrad]")
 axes[2].set_xlabel("Index")
 axes[2].legend()

@@ -16,6 +16,7 @@ from ..common.abstract_aggregator import ScalarAggregator
 from ..common.element import Element, __pyaml_repr__
 from ..common.exception import PyAMLException
 from ..common.holders.element_holder import ElementHolder
+from ..common.switch_element import SwitchElement
 from ..configuration import ROOT
 from ..diagnostics.tune_monitor import BetatronTuneMonitor
 from ..lattice.abstract_impl import (
@@ -24,6 +25,7 @@ from ..lattice.abstract_impl import (
     BPMVScalarAggregator,
     RBetatronTuneArray,
     RBpmArray,
+    RWBooleanScalar,
     RWBpmOffsetArray,
     RWBpmTiltScalar,
     RWHardwareArray,
@@ -271,12 +273,12 @@ class Simulator(ElementHolder, DynamicValidation):
         strengths = []
         for index, magnet in enumerate(magnets.get_magnets()):
             current = (
-                RWHardwareScalar(self.get_at_elems(magnet), magnets.polynom, magnets.model.get_sub_model(index))
+                RWHardwareScalar(self.get_at_elems(magnet), magnets.polynoms[index], magnets.model.get_sub_model(index))
                 if magnets.model.has_hardware()
                 else None
             )
             strength = (
-                RWStrengthScalar(self.get_at_elems(magnet), magnets.polynom, magnets.model.get_sub_model(index))
+                RWStrengthScalar(self.get_at_elems(magnet), magnets.polynoms[index], magnets.model.get_sub_model(index))
                 if magnets.model.has_physics()
                 else None
             )
@@ -286,7 +288,9 @@ class Simulator(ElementHolder, DynamicValidation):
         linked_strengths = []
         for index in range(magnets.get_nb_magnets()):
             linked_currents.append(RWSerializedHardware(currents, index) if magnets.model.has_hardware() else None)
-            linked_strengths.append(RWSerializedStrength(strengths, currents, index) if magnets.model.has_physics() else None)
+            linked_strengths.append(
+                RWSerializedStrength(strengths, currents, index, magnets.model) if magnets.model.has_physics() else None
+            )
         attached_magnets = magnets.attach(self, linked_strengths, linked_currents)
         self.serialized_magnet.add(attached_magnets[0])
         for magnet in attached_magnets[1:]:
@@ -337,6 +341,9 @@ class Simulator(ElementHolder, DynamicValidation):
 
     def _fill_tool(self, tool: TuningTool | MeasurementTool) -> None:
         self.add_tool(tool.attach(self))
+
+    def _fill_switch_element(self, element: SwitchElement) -> None:
+        self._add(self._ALL, element.attach(self, RWBooleanScalar(element.name)))
 
     def _fill_unbound_element(self, element: "UnboundElement") -> None:
         pass

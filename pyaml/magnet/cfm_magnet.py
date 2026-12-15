@@ -72,10 +72,10 @@ class CombinedFunctionMagnet(Element, DynamicValidation):
 
     Attributes
     ----------
-    strengths
+    strength
         Gives access to the strengths of this combined function magnet in physics unit
-    hardwares
-        Gives access to the strengths of this combined function magnet in hardware unit when possible
+    hardware
+        Gives access to the hardware values of this combined function magnet when possible
 
     Methods
     -------
@@ -232,25 +232,23 @@ class CombinedFunctionMagnet(Element, DynamicValidation):
         return l
 
     @property
-    def strengths(self) -> abstract.ReadWriteFloatScalar:
+    def strength(self) -> abstract.ReadWriteFloatArray:
         """
-        Gives access to the strengths of this combined
-        function magnet in physics unit
+        Strength of each multipole of this combined function magnet, in physics unit
         """
         self.check_peer()
         if self.__strengths is None:
-            raise PyAMLException(f"{str(self)} has no model that supports physics units")
+            raise PyAMLException(f"{self.name} has no model that supports physics units")
         return self.__strengths
 
     @property
-    def hardwares(self) -> abstract.ReadWriteFloatScalar:
+    def hardware(self) -> abstract.ReadWriteFloatArray:
         """
-        Gives access to the strengths of this combined
-        function magnet in hardware unit when possible
+        Hardware value of each power supply of this combined function magnet, when the model supports it
         """
         self.check_peer()
         if self.__hardwares is None:
-            raise PyAMLException(f"{str(self)} has no model that supports hardware units")
+            raise PyAMLException(f"{self.name} has no model that supports hardware units")
         return self.__hardwares
 
     def set_energy(self, E: float):

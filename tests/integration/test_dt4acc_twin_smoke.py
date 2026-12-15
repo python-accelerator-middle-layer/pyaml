@@ -3,17 +3,15 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from pyaml_test_lattice import configurations, lattices
 
 from pyaml.accelerator import Accelerator
-from pyaml.configuration import ConfigurationManager
+from tests.integration.fodo_fixtures import build_fodo_accelerator
 
 QF_001 = "QF_001"
 QF_001_STRENGTH = "AN01-AR/EM-QP/QF.01/magnetic_strength"
 RF_REFERENCE_FREQUENCY = "simulator/ringsimulator/ringsimulator/reference_frequency"
 EXAMPLES_ROOT = Path(__file__).parent.parent.parent / "examples" / "use_cases" / "config"
 
-FODO_LATTICE_KEY = "fodo_1gev_6d.json"
 FODO_1GEV_6D_TANGO_PYAML_CONFIG_KEY = "pyaml/tango/tango-pyaml/fodo_1gev_6d_pyaml.yaml"
 FODO_1GEV_6D_CS_OA_CONFIG_KEY = "pyaml/tango/pyaml-cs-oa/fodo_1gev_6d_pyaml-oa.yaml"
 FODO_1GEV_6D_CONFIGS = [
@@ -33,28 +31,8 @@ def _readback_value(device_access):
     return float(device_access.readback())
 
 
-def _load_fragment(config_key: str) -> dict:
-    """Load one pyaml-test-lattice merged config fragment as a plain dict.
-
-    The ``lattice`` reference is overridden since it lives in a different
-    package subtree (``data/lattice``) than the config fragment
-    (``data/configuration``).
-    """
-    config_path = Path(configurations[config_key])
-    manager = ConfigurationManager()
-    manager.add(config_path)
-    fragment = manager.to_dict()
-
-    fragment["simulators"][0]["lattice"] = str(Path(lattices[FODO_LATTICE_KEY]))
-
-    return fragment
-
-
-def _build_accelerator(config_key: str):
-    configuration_manager: ConfigurationManager = ConfigurationManager()
-    configuration_manager.add(_load_fragment(config_key))
-
-    return Accelerator.from_dict(configuration_manager.to_dict())
+def _build_accelerator(config_key: str) -> Accelerator:
+    return build_fodo_accelerator(config_key)
 
 
 @pytest.mark.parametrize("config_key", FODO_1GEV_6D_CONFIGS, ids=["tango-pyaml", "pyaml-cs-oa"])
@@ -81,8 +59,8 @@ def test_dt4acc_twin_accelerator_instantiates_and_reads_live_values(config_key: 
 @pytest.mark.parametrize("config_key", FODO_1GEV_6D_CONFIGS, ids=["tango-pyaml", "pyaml-cs-oa"])
 def test_dt4acc_twin_reads_all_declared_magnetic_strengths(config_key: str):
     accelerator = _build_accelerator(config_key)
-    magnets = [magnet for magnet in accelerator.live.magnets.get() if magnet.get_model_name() == magnet.get_name()]
-    combined_function_magnets = accelerator.live.combined_function_magnet.all()
+    magnets = [magnet for magnet in accelerator.live.magnet.get_array() if magnet.get_model_name() == magnet.get_name()]
+    combined_function_magnets = accelerator.live.combined_function_magnet.get_array()
 
     assert magnets or combined_function_magnets
 
@@ -99,7 +77,7 @@ def test_dt4acc_twin_reads_all_declared_magnetic_strengths(config_key: str):
 
     for magnet in combined_function_magnets:
         try:
-            values = np.asarray(magnet.strengths.get(), dtype=float)
+            values = np.asarray(magnet.strength.get(), dtype=float)
         except Exception as exc:  # noqa: BLE001 - report all unavailable Tango attributes at once.
             failures.append(f"{magnet.get_name()}: {type(exc).__name__}: {exc}")
             continue
@@ -128,7 +106,7 @@ def deactivated_test_orbit_correction(config_key: str):
     try:
         accelerator = _build_accelerator(config_key)
         control_mode = accelerator.live
-        bpms = control_mode.diagnostic.bpms.get("bpms")
+        bpms = control_mode.diagnostic.bpm.get_array("bpms")
         orbit_response_matrix = control_mode.tool.get("DEFAULT_ORBIT_RESPONSE_MATRIX")
         orbit_correction = control_mode.tool.get("DEFAULT_ORBIT_CORRECTION")
         orbit_response_matrix.measure()
@@ -136,16 +114,16 @@ def deactivated_test_orbit_correction(config_key: str):
         orbit_response_matrix.save("orm.json")
         orbit_correction.load("orm.json")
         std_kick = 1e-6
-        hcorr = control_mode.magnets.get("hcorrectors")
-        vcorr = control_mode.magnets.get("vcorrectors")
-        print(f"HCORR={hcorr.strengths.get()}")
-        print(f"VCORR={vcorr.strengths.get()}")
-        ref_h, ref_v = bpms.positions.get().T
+        hcorr = control_mode.magnet.get_array("hcorrectors")
+        vcorr = control_mode.magnet.get_array("vcorrectors")
+        print(f"HCORR={hcorr.strength.get()}")
+        print(f"VCORR={vcorr.strength.get()}")
+        ref_h, ref_v = bpms.position.get().T
         reference = np.concat((ref_h, ref_v))
         # mangle orbit
-        hcorr.strengths.set(hcorr.strengths.get() + std_kick * np.random.normal(size=len(hcorr)))
-        vcorr.strengths.set(vcorr.strengths.get() + std_kick * np.random.normal(size=len(vcorr)))
-        positions_bc = bpms.positions.get()
+        hcorr.strength.set(hcorr.strength.get() + std_kick * np.random.normal(size=len(hcorr)))
+        vcorr.strength.set(vcorr.strength.get() + std_kick * np.random.normal(size=len(vcorr)))
+        positions_bc = bpms.position.get()
         std_bc = np.std(positions_bc, axis=0)
         print(f"R.m.s. orbit before correction H: {1e6 * std_bc[0]: .1f} µm, V: {1e6 * std_bc[1]: .1f} µm.")
         orbit_correction.correct(reference=reference)

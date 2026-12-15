@@ -159,7 +159,7 @@ class Tune(TuningTool, DynamicValidation):
     def quadrupoles(self) -> "MagnetArray":
         """Return the quadrupole array used by the correction."""
         self.check_peer()
-        return self.peer.magnets.get(self.quad_array_name)
+        return self.peer.magnet.get_array(self.quad_array_name)
 
     def get(self):
         """Return the requested dimensionless horizontal and vertical tune setpoint."""
@@ -230,8 +230,8 @@ class Tune(TuningTool, DynamicValidation):
         """
         if np.shape(dtune) != (2,):
             raise PyAMLException("Tune.add(): invalid input dtune dimension, (2,) expected")
-        strengths = self.quadrupoles.strengths.get()
+        strengths = self.quadrupoles.strength.get()
         strengths += self.correct(dtune)
-        self.quadrupoles.strengths.set(strengths)
+        self.quadrupoles.strength.set(strengths)
         sleep(wait_time)
         self._setpoint += dtune

@@ -8,7 +8,7 @@ and applies horizontal, vertical, and optional RF corrections.
 import logging
 from dataclasses import asdict
 from pathlib import Path
-from typing import Literal, Optional, Union
+from typing import Callable, Literal, Optional, Union
 
 import numpy as np
 from pySC import ResponseMatrix as pySC_ResponseMatrix
@@ -198,6 +198,8 @@ class Orbit(TuningTool, DynamicValidation):
         m["input_planes"] = m.pop("variable_planes")
         m["output_planes"] = m.pop("observable_planes")
         m.pop("type", None)
+        m.pop("bipolar", None)
+        m.pop("variable_deltas", None)
         self._response_matrix = mat
         self._pySC_response_matrix = pySC_ResponseMatrix.model_validate(m)
 
@@ -212,14 +214,14 @@ class Orbit(TuningTool, DynamicValidation):
     def bpms(self) -> BPMArray:
         """Return the BPM array used for orbit readback."""
         self.check_peer()
-        return self.peer.diagnostic.bpms.get(self.bpm_array_name)
+        return self.peer.diagnostic.bpm.get_array(self.bpm_array_name)
 
     @property
     def hcorrectors(self) -> MagnetArray:
         """Return the horizontal corrector array used for correction."""
         self.check_peer()
         if self._hcorr is None:
-            return self.peer.magnets.get(self.hcorr_array_name)
+            return self.peer.magnet.get_array(self.hcorr_array_name)
         return self._hcorr
 
     @property
@@ -227,7 +229,7 @@ class Orbit(TuningTool, DynamicValidation):
         """Return the vertical corrector array used for correction."""
         self.check_peer()
         if self._vcorr is None:
-            return self.peer.magnets.get(self.vcorr_array_name)
+            return self.peer.magnet.get_array(self.vcorr_array_name)
         return self._vcorr
 
     @property
@@ -260,6 +262,8 @@ class Orbit(TuningTool, DynamicValidation):
         reference: Optional[np.ndarray] = None,
         rf: bool = False,
         virtual_target: Optional[float] = None,
+        orbits_to_average: int = 1,
+        callback: Optional[Callable] = None,
     ):
         """
         Perform orbit correction using the configured response matrix and corrector
@@ -299,6 +303,22 @@ class Orbit(TuningTool, DynamicValidation):
         virtual_target : float, optional
             Target sum of horizontal corrector changes, in radians. Defaults to
             the configured value.
+        orbits_to_average : int, default 1
+            Positive number of BPM acquisitions to average for each orbit read
+            used to calculate the correction.
+        callback : Callable, optional
+            Called as ``callback(action, data)`` with ``Action.BEFORE_BPM_READING``
+            before each BPM acquisition, including each sample in an average.
+            Data includes the attached ``mode`` and this tool as ``source``.
+            Return ``True`` to continue; a false value raises ``KeyboardInterrupt``
+            and aborts correction before applying trims.
+
+        Raises
+        ------
+        ValueError
+            If ``orbits_to_average`` is not a positive integer.
+        KeyboardInterrupt
+            If the callback requests an abort.
         """
 
         if self._pySC_response_matrix is None:
@@ -307,6 +327,8 @@ class Orbit(TuningTool, DynamicValidation):
         interface = pySCInterface(
             element_holder=self.peer,
             bpm_array_name=self.bpm_array_name,
+            send_callback=callback,
+            orbits_to_average=orbits_to_average,
         )
 
         if singular_values_h is not None:
@@ -383,7 +405,7 @@ class Orbit(TuningTool, DynamicValidation):
 
         corrector_names = corr_array.names()
         corrector_to_index = {name: idx for idx, name in enumerate(corrector_names)}
-        data_to_send = corr_array.strengths.get()
+        data_to_send = corr_array.strength.get()
         for name in trims.keys():
             idx = corrector_to_index.get(name, None)
             if idx is None:
@@ -395,7 +417,7 @@ class Orbit(TuningTool, DynamicValidation):
             data_to_send[idx] += trims[name]
 
         # send trims
-        corr_array.strengths.set(data_to_send)
+        corr_array.strength.set(data_to_send)
         if rf_flag:
             rf_frequency = self.rf_plant.frequency.get()
             self.rf_plant.frequency.set(rf_frequency + rf_trim)
@@ -519,8 +541,8 @@ class Orbit(TuningTool, DynamicValidation):
 
     def post_init(self):
         """Bind orbit corrector and RF handles after attachment."""
-        self._hcorr = self.peer.magnets.get(self.hcorr_array_name)
-        self._vcorr = self.peer.magnets.get(self.vcorr_array_name)
+        self._hcorr = self.peer.magnet.get_array(self.hcorr_array_name)
+        self._vcorr = self.peer.magnet.get_array(self.vcorr_array_name)
         hv_elements = []
         hv_elements.extend(self._hcorr)
         hv_elements.extend(self._vcorr)

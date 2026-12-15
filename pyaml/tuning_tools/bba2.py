@@ -245,7 +245,7 @@ class BBA2(MeasurementTool, DynamicValidation):
     def bpms(self) -> "BPMArray":
         """Return the BPM array used for the measurement."""
         self.check_peer()
-        return self.peer.diagnostic.bpms.get(self.bpm_array_name)
+        return self.peer.diagnostic.bpm.get_array(self.bpm_array_name)
 
     @property
     def bpm(self) -> "BPM":
@@ -360,7 +360,7 @@ class BBA2(MeasurementTool, DynamicValidation):
         quad = design.magnet.get(quadname)
         sth = design.magnet.get(steererhname)
         stv = design.magnet.get(steerervname)
-        orbit = design.diagnostic.bpms.get(bpmname).positions
+        orbit = design.diagnostic.bpm.get_array(bpmname).position
         tune_design = design.tool.get(tunename)
         tune_live = self._peer.tool.get(tunename)
 
@@ -468,7 +468,7 @@ class BBA2(MeasurementTool, DynamicValidation):
         """Return the orbit averaged over the configured measurements."""
         avgorb = np.zeros((len(self._bpms), 2))
         for avg in range(self._nb_meas):
-            o = self._bpms.positions.get()
+            o = self._bpms.position.get()
             avgorb += o
             if avg < self._nb_meas - 1:
                 time.sleep(self._sleep_meas)
@@ -515,11 +515,13 @@ class BBA2(MeasurementTool, DynamicValidation):
         if np.fabs(dk0[0]) > 0:
             _str = dk0[0] + self._initial_k0[0]
             self._h_steer.strength.set(_str)
-            self.send_callback(Action.APPLY, {"step": self._step, "magnet": self._h_steer.name, "strength": _str})
+            self._callback_data = {"step": self._step, "magnet": self._h_steer.name, "strength": _str}
+            self.send_callback(Action.APPLY)
         if np.fabs(dk0[1]) > 0:
             _str = dk0[1] + self._initial_k0[1]
             self._v_steer.strength.set(_str)
-            self.send_callback(Action.APPLY, {"step": self._step, "magnet": self._v_steer.name, "strength": _str})
+            self._callback_data = {"step": self._step, "magnet": self._v_steer.name, "strength": _str}
+            self.send_callback(Action.APPLY)
 
         time.sleep(self._sleep_step)
         orb0 = self._get_averaged_orbit()
@@ -527,7 +529,8 @@ class BBA2(MeasurementTool, DynamicValidation):
         # Set quad
         _str = self._initial_k1 + dk1 * self._quad_polarity
         self._quad.strength.set(_str)
-        self.send_callback(Action.APPLY, {"step": self._step, "magnet": self._quad.name, "strength": _str})
+        self._callback_data = {"step": self._step, "magnet": self._quad.name, "strength": _str}
+        self.send_callback(Action.APPLY)
         time.sleep(self._sleep_step)
         orbp = self._get_averaged_orbit()
 
@@ -538,7 +541,8 @@ class BBA2(MeasurementTool, DynamicValidation):
             # one more point at k1 - dk1
             _str = self._initial_k1 - dk1 * self._quad_polarity
             self._quad.strength.set(_str)
-            self.send_callback(Action.APPLY, {"step": self._step, "magnet": self._quad.name, "strength": _str})
+            self._callback_data = {"step": self._step, "magnet": self._quad.name, "strength": _str}
+            self.send_callback(Action.APPLY)
             time.sleep(self._sleep_step)
             orbm = self._get_averaged_orbit()
             # take slopes and compute corresponding delta orbit
@@ -557,7 +561,8 @@ class BBA2(MeasurementTool, DynamicValidation):
         # resotre quad
         _str = self._initial_k1
         self._quad.strength.set(_str)
-        self.send_callback(Action.APPLY, {"step": self._step, "magnet": self._quad.name, "strength": _str})
+        self._callback_data = {"step": self._step, "magnet": self._quad.name, "strength": _str}
+        self.send_callback(Action.APPLY)
 
         nanx = ~np.isnan(ios_x)
         x = orb0[self._bpmi, 0]
@@ -589,7 +594,7 @@ class BBA2(MeasurementTool, DynamicValidation):
             bba = SR.tool.get("BBA2-BPM_C04-04")
 
             # Add a misalignement
-            SR.get_bpm("BPM_C04-04").offset.set([200e-6,-150e-6])
+            SR.diagnostic.bpm.get("BPM_C04-04").offset.set([200e-6,-150e-6])
 
             bba.measure(sleep_between_step=6,plane='V',callback=bba_callback)
 
@@ -669,11 +674,13 @@ class BBA2(MeasurementTool, DynamicValidation):
                 logger.debug(f"Quad mini cycling {self.quad_name}")
                 _str = self._initial_k1 + dk1 * self._quad_polarity
                 self._quad.strength.set(_str)
-                self.send_callback(Action.APPLY, {"step": -1, "magnet": self._quad.name, "strength": _str})
+                self._callback_data = {"step": -1, "magnet": self._quad.name, "strength": _str}
+                self.send_callback(Action.APPLY)
                 time.sleep(self.minicycle_sleep_time)
                 _str = self._initial_k1
                 self._quad.strength.set(_str)
-                self.send_callback(Action.APPLY, {"step": -1, "magnet": self._quad.name, "strength": _str})
+                self._callback_data = {"step": -1, "magnet": self._quad.name, "strength": _str}
+                self.send_callback(Action.APPLY)
                 time.sleep(self.minicycle_sleep_time)
 
             opt_found = False
@@ -719,10 +726,12 @@ class BBA2(MeasurementTool, DynamicValidation):
                 Y.append(sty, dky, y, dataybpm)
 
                 if doH:
-                    self.send_callback(Action.MEASURE, {"step": self._step, "plane": "H", "bpm_pos": x, "ios": dataxbpm})
+                    self._callback_data = {"step": self._step, "plane": "H", "bpm_pos": x, "ios": dataxbpm}
+                    self.send_callback(Action.MEASURE)
 
                 if doV:
-                    self.send_callback(Action.MEASURE, {"step": self._step, "plane": "V", "bpm_pos": y, "ios": dataybpm})
+                    self._callback_data = {"step": self._step, "plane": "V", "bpm_pos": y, "ios": dataybpm}
+                    self.send_callback(Action.MEASURE)
 
                 self._step += 1
 
@@ -760,9 +769,9 @@ class BBA2(MeasurementTool, DynamicValidation):
             if doV:
                 self._v_steer.strength.set(self._initial_k0[1])
             self._quad.strength.set(self._initial_k1)
+            self._callback_data = {}
             self.send_callback(
                 Action.RESTORE,
-                {},
                 raiseException=False,
             )
 

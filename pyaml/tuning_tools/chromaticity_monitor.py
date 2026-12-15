@@ -50,7 +50,7 @@ class RChromaDispArray(ReadFloatArray):
     get()
         Return the latest chromaticity or dispersion values.
     unit()
-        Return the unit of the reported values.
+        Return the pyAML unit for this quantity, i.e. returned by get().
     """
 
     def __init__(self, parent: "ChromaticityMonitor", name: str, unit: str):
@@ -70,7 +70,7 @@ class RChromaDispArray(ReadFloatArray):
             return None
 
     def unit(self) -> str:
-        """Return the unit of the reported values."""
+        """Return the pyAML unit for this quantity, i.e. returned by get()."""
         return self._unit
 
 
@@ -215,7 +215,7 @@ class ChromaticityMonitor(MeasurementTool, DynamicValidation):
         self.check_peer()
         if self.bpm_array_name is None:
             return None
-        return self.peer.diagnostic.bpms.get(self.bpm_array_name)
+        return self.peer.diagnostic.bpm.get_array(self.bpm_array_name)
 
     @property
     def chromaticity(self) -> ReadFloatArray:
@@ -378,7 +378,8 @@ class ChromaticityMonitor(MeasurementTool, DynamicValidation):
                 # TODO : Use set_and_wait once it is implemented !
 
                 rf.frequency.set(f0 + f)
-                self.send_callback(Action.APPLY, {"step": i, "rf": float(f0 + f)})
+                self._callback_data = {"step": i, "rf": float(f0 + f)}
+                self.send_callback(Action.APPLY)
                 sleep(sleep_between_step)
 
                 # Averaging
@@ -387,10 +388,11 @@ class ChromaticityMonitor(MeasurementTool, DynamicValidation):
                     Q[i] += tune
                     cb_data = {"step": i, "avg_step": j, "rf": float(f0 + f), "tune": tune}
                     if bpms is not None:
-                        orb = bpms.positions.get()
+                        orb = bpms.position.get()
                         orbit[i] += orb
                         cb_data["orbit"] = orb
-                    self.send_callback(Action.MEASURE, cb_data)
+                    self._callback_data = cb_data
+                    self.send_callback(Action.MEASURE)
 
                     if j < n_avg_meas - 1:
                         sleep(sleep_between_meas)
@@ -406,7 +408,8 @@ class ChromaticityMonitor(MeasurementTool, DynamicValidation):
         finally:
             # Restore
             rf.frequency.set(f0)
-            self.send_callback(Action.RESTORE, {"step": i, "rf": f0}, raiseException=False)
+            self._callback_data = {"step": i, "rf": f0}
+            self.send_callback(Action.RESTORE, raiseException=False)
 
         if err is not None:
             raise (err)

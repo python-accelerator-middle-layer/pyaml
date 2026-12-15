@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 
 from pyaml.accelerator import Accelerator
+from pyaml.common.constants import Action
 
 
 def test_tuning_orm():
@@ -17,14 +18,31 @@ def test_tuning_orm():
 
     orm = element_holder.tool.orm
 
-    bpms = element_holder.diagnostic.bpms.get("BPM")
-    hcorr_names = element_holder.magnets.get("HCorr").names()[:4]
-    vcorr_names = element_holder.magnets.get("VCorr").names()[:4]
-    orm.measure(corrector_names=hcorr_names + vcorr_names)
+    bpms = element_holder.diagnostic.bpm.get_array("BPM")
+    hcorr_names = element_holder.magnet.get_array("HCorr").names()[:4]
+    vcorr_names = element_holder.magnet.get_array("VCorr").names()[:4]
+
+    # for callback testing
+    actions = []
+
+    def callback(action, data):
+        actions.append(action)
+        return True
+
+    orm.measure(corrector_names=hcorr_names + vcorr_names, callback=callback)
 
     orm_data = orm.get()
     orm_shape = np.array(orm_data["matrix"]).shape
     assert orm_shape == (2 * len(bpms), 8)
+    assert orm_data["variable_deltas"] == [orm.corrector_delta] * orm_shape[1]
+    assert orm_data["bipolar"] is True
+
+    # check callback actions:
+    assert Action.BEFORE_BPM_READING in actions
+    assert Action.APPLY in actions
+    assert Action.MEASURE in actions
+    assert Action.INIT in actions
+    assert Action.RESTORE in actions
 
     with tempfile.NamedTemporaryFile(mode="w", suffix=".json", prefix="orm_") as f:
         # save file
@@ -32,3 +50,6 @@ def test_tuning_orm():
 
         # load saved file
         element_holder.tool.orbit.load(f.name)
+        loaded_data = element_holder.tool.orbit.response_matrix
+        assert loaded_data.variable_deltas == orm_data["variable_deltas"]
+        assert loaded_data.bipolar is orm_data["bipolar"]

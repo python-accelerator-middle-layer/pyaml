@@ -13,7 +13,7 @@ def test_tune():
 
     sr.design.get_lattice().disable_6d()
 
-    quadForTuneDesign = sr.design.magnets.get("QForTune")
+    quadForTuneDesign = sr.design.magnet.get_array("QForTune")
     tune_monitor = sr.design.diagnostic.get("BETATRON_TUNE")
     # Build tune response matrix
     tune = tune_monitor.tune.get()
@@ -33,11 +33,11 @@ def test_tune():
     print(correctionmat)
 
     # Correct tune
-    strs = quadForTuneDesign.strengths.get()
+    strs = quadForTuneDesign.strength.get()
     print(len(strs))
     print(strs)
     strs += np.matmul(correctionmat, [0.1, 0.05])  # Ask for correction [dqx,dqy]
-    quadForTuneDesign.strengths.set(strs)
+    quadForTuneDesign.strength.set(strs)
     newTune = tune_monitor.tune.get()
     diffTune = newTune - tune
 
@@ -47,7 +47,7 @@ def test_tune():
 
     if False:
         # Correct the tune on live (need a Virutal Accelerator)
-        quadForTuneLive = sr.live.magnets.get("QForTune")
-        strs = quadForTuneLive.strengths.get()
+        quadForTuneLive = sr.live.magnet.get_array("QForTune")
+        strs = quadForTuneLive.strength.get()
         strs += np.matmul(correctionmat, [0.1, 0.05])  # Ask for correction [dqx,dqy]
-        quadForTuneLive.strengths.set(strs)
+        quadForTuneLive.strength.set(strs)
