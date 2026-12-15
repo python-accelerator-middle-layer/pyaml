@@ -11,7 +11,7 @@ controls:
   - type: tango.pyaml.controlsystem
     tango_host: ebs-simu-3:10000
     name: live
-    catalog: ${include:catalogs/ebs_catalogs.yaml}
+    catalog: $include(catalogs/ebs_catalogs.yaml)
 data_folder: /data/store
 arrays:
   - type: pyaml.arrays.magnet
@@ -78,7 +78,7 @@ devices:
   name: DEFAULT_TUNE_CORRECTION
   quad_array_name: QForTune
   betatron_tune_name: BETATRON_TUNE
-  response_matrix: ${path:trm.json}
+  response_matrix: $path(trm.json)
 - type: pyaml.tuning_tools.tune_response_matrix
   name: DEFAULT_TUNE_RESPONSE_MATRIX
   quad_array_name: QForTune
@@ -93,7 +93,7 @@ devices:
   name: DEFAULT_CHROMATICITY_CORRECTION
   chromaticity_monitor_name: CHROMATICITY_MONITOR
   sextu_array_name: Sext
-  response_matrix: ${path:chroma_resp.json}
+  response_matrix: $path(chroma_resp.json)
 - type: pyaml.tuning_tools.orbit
   bpm_array_name: BPM
   hcorr_array_name: HCorr
@@ -101,7 +101,7 @@ devices:
   rf_plant_name: RF
   name: DEFAULT_ORBIT_CORRECTION
   singular_values: 162
-  response_matrix: ${path:orm.json}
+  response_matrix: $path(orm.json)
 - type: pyaml.tuning_tools.orbit_response_matrix
   bpm_array_name: BPM
   hcorr_array_name: HCorr

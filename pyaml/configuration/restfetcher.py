@@ -18,12 +18,11 @@ import yaml
 from yaml import CLoader
 
 from ..common.exception import PyAMLConfigException
-from .fileloader import SafeLineLoader, include_reference
+from .fileloader import SafeLineLoader, resolver_payload
 
 REMOTE_BASE_URL_KEY = "__baseurl__"
 SourceRoot = Path | str | None
 _REMOTE_SCHEMES = {"http", "https"}
-FILE_PREFIX = "${path:"
 
 
 class _NamedStringIO(io.StringIO):
@@ -284,7 +283,7 @@ def _expand_remote_dict(
     """
     values.setdefault(REMOTE_BASE_URL_KEY, base_url)
     for key, value in list(values.items()):
-        if (reference := include_reference(value)) is not None:
+        if (reference := resolver_payload(value, "include")) is not None:
             values[key] = _load_remote_document(
                 _resolve_remote_config_reference(reference, base_url),
                 include_locations=include_locations,
@@ -292,8 +291,8 @@ def _expand_remote_dict(
             )
             continue
 
-        if isinstance(value, str) and value.startswith(FILE_PREFIX):
-            values[key] = resolve_reference(value[len(FILE_PREFIX) :], base_url)
+        if (reference := resolver_payload(value, "path")) is not None:
+            values[key] = resolve_reference(reference, base_url)
             continue
 
         values[key] = _expand_remote_value(value, base_url, stack, include_locations=include_locations)
@@ -323,7 +322,7 @@ def _expand_remote_list(values: list[Any], base_url: str, stack: list[str], *, i
     index = 0
     while index < len(values):
         value = values[index]
-        if (reference := include_reference(value)) is not None:
+        if (reference := resolver_payload(value, "include")) is not None:
             expanded = _load_remote_document(
                 _resolve_remote_config_reference(reference, base_url),
                 include_locations=include_locations,
@@ -337,8 +336,8 @@ def _expand_remote_list(values: list[Any], base_url: str, stack: list[str], *, i
                 index += 1
             continue
 
-        if isinstance(value, str) and value.startswith(FILE_PREFIX):
-            values[index] = resolve_reference(value[len(FILE_PREFIX) :], base_url)
+        if (reference := resolver_payload(value, "path")) is not None:
+            values[index] = resolve_reference(reference, base_url)
             index += 1
             continue
 

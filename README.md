@@ -21,7 +21,20 @@ Install from PyPI:
 pip install accelerator-middle-layer
 ```
 
-## Configuration includes
+## Configuration resolvers
+
+All registered resolvers use `$resolver(payload)`. Spaces around the payload
+are optional:
+
+```yaml
+host: $env( TANGO_HOST )
+lattice: $path( lattices/ring.mat )
+device: $template( device,Q1 )
+```
+
+Scalar results can also be interpolated in strings, for example
+`"http://$env(HOST):$env(PORT)"`. Expressions occupying the entire value retain
+the resolver's result type, including dictionaries and lists.
 
 Use `$include(filename)` to include YAML or JSON configuration fragments:
 
@@ -34,9 +47,8 @@ Spaces around the filename are optional. This syntax works in local and HTTP(S)
 configurations, and included lists are flattened when used as list entries.
 In JSON, write the expression as a string: `"devices": "$include( devices.json )"`.
 
-The existing `${include:devices.yaml}` syntax remains supported. If adding a
-space after its colon in YAML, quote the expression (`"${include: devices.yaml}"`)
-to avoid a YAML parsing error.
+The former `${resolver:payload}` syntax is no longer supported; update existing
+configurations to `$resolver(payload)`.
 
 ## Development
 

@@ -214,7 +214,7 @@ def test_configuration_manager_rejects_duplicate_names(
         manager.add({"simulators": [simulator_fragment_factory("design")]})
 
 
-@pytest.mark.parametrize("expression", ["${include:fragments/simulators.json}", "$include( fragments/simulators.json )"])
+@pytest.mark.parametrize("expression", ["$include(fragments/simulators.json)", "$include( fragments/simulators.json )"])
 def test_configuration_manager_adds_remote_source_with_relative_includes(http_config_server, expression):
     manager = ConfigurationManager()
     routes = {
@@ -225,7 +225,7 @@ machine: remote_ring
 energy: 3000000000.0
 data_folder: remote-data
 description: Loaded over HTTP
-simulators: ${include:fragments/simulators.json}
+simulators: $include(fragments/simulators.json)
 devices: []
 """,
         "/configs/fragments/simulators.json": """
@@ -238,7 +238,7 @@ devices: []
 ]
 """,
     }
-    routes["/configs/base.yaml"] = routes["/configs/base.yaml"].replace("${include:fragments/simulators.json}", expression)
+    routes["/configs/base.yaml"] = routes["/configs/base.yaml"].replace("$include(fragments/simulators.json)", expression)
 
     with http_config_server(routes) as base_url:
         manager.add(f"{base_url}/configs/base.yaml")
@@ -249,7 +249,7 @@ devices: []
 
 
 @pytest.mark.parametrize("include_locations", [False, True])
-@pytest.mark.parametrize("syntax", ["${include:%s}", "$include( %s )"])
+@pytest.mark.parametrize("syntax", ["$include(%s)", "$include( %s )"])
 def test_remote_includes_expand_nested_lists_and_mappings(http_config_server, syntax, include_locations):
     routes = {
         "/configs/base.json": json.dumps(
@@ -265,6 +265,17 @@ def test_remote_includes_expand_nested_lists_and_mappings(http_config_server, sy
 
     assert result["values"] == ["start", "one", "two", ["nested"], "end"]
     assert result["child"]["answer"] == 42
+
+
+@pytest.mark.parametrize("expression", ["$path(data/lattice.mat)", "$path( data/lattice.mat )"])
+def test_remote_path_resolver_handles_mappings_and_lists(http_config_server, expression):
+    routes = {"/configs/base.json": json.dumps({"lattice": expression, "files": [expression]})}
+
+    with http_config_server(routes) as base_url:
+        result, _ = fetch_remote_config(f"{base_url}/configs/base.json")
+
+    assert result["lattice"] == f"{base_url}/configs/data/lattice.mat"
+    assert result["files"] == [f"{base_url}/configs/data/lattice.mat"]
 
 
 def test_remote_function_include_detects_cycles(http_config_server):

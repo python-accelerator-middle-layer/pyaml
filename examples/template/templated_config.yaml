@@ -10,9 +10,9 @@ controls:
      class: tango.pyaml.tango_catalog.TangoCatalog
      disconnected: True
 devices:
-- ${template:SHI,SHI,01}
-- ${template:SHI,SHI,02}
-- ${template:SHI,SHI,03}
+- $template(SHI,SHI,01)
+- $template(SHI,SHI,02)
+- $template(SHI,SHI,03)
 templates:
   - name: SHI
     parameters:

@@ -10,9 +10,8 @@ import io
 import json
 import logging
 import os
-import re
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,24 +30,50 @@ logger = logging.getLogger(__name__)
 
 LOCATION_KEY = "__location__"
 FIELD_LOCATIONS_KEY = "__fieldlocations__"
-RESOLVER_PATTERN = re.compile(r"\$\{([^{}]+)\}|\$include\(([^()]*)\)")
 
 
-def _resolver_expression(match: re.Match[str]) -> str:
-    """Normalize either resolver syntax to a registry expression."""
-    if match.group(1) is not None:
-        return match.group(1).strip()
-    return f"include:{match.group(2).strip()}"
+@dataclass(frozen=True)
+class _ResolverExpression:
+    start: int
+    end: int
+    name: str
+    payload: str
 
 
-def include_reference(value: Any) -> str | None:
-    """Return the path from a full include expression, or None."""
-    if not isinstance(value, str) or (match := RESOLVER_PATTERN.fullmatch(value)) is None:
+def _resolver_expressions(value: str) -> Iterator[_ResolverExpression]:
+    """Scan $resolver(payload) expressions without interpreting payloads."""
+    cursor = 0
+    while (start := value.find("$", cursor)) != -1:
+        cursor = start + 1
+        name_end = cursor
+        while name_end < len(value) and (value[name_end].isalnum() or value[name_end] == "_"):
+            name_end += 1
+        name = value[cursor:name_end]
+        if not name.isidentifier() or name_end == len(value) or value[name_end] != "(":
+            continue
+
+        depth = 1
+        end = name_end + 1
+        while end < len(value) and depth:
+            if value[end] == "(":
+                depth += 1
+            elif value[end] == ")":
+                depth -= 1
+            end += 1
+        if depth == 0:
+            payload = value[name_end + 1 : end - 1].strip()
+            yield _ResolverExpression(start, end, name, payload)
+            cursor = end
+
+
+def resolver_payload(value: Any, name: str) -> str | None:
+    """Return the payload when a value is a full call to the named resolver."""
+    if not isinstance(value, str):
         return None
-    prefix, separator, payload = _resolver_expression(match).partition(":")
-    if separator and prefix.strip() == "include":
-        return payload.strip()
-    return None
+    expression = next(_resolver_expressions(value), None)
+    if expression is None or expression.start != 0 or expression.end != len(value) or expression.name != name:
+        return None
+    return expression.payload
 
 
 class RootFolder:
@@ -473,16 +498,12 @@ class ConfigLoader(ABC):
         Expand resolver expressions and file references in a string.
 
         If the entire string is a resolver expression (for example
-        ``"${env:HOME}"`` or ``"$include( config.yaml )"``), the resolved value is
+        ``"$env(HOME)"`` or ``"$include( config.yaml )"``), the resolved value is
         returned directly and may be of any type.
-        The legacy ``"${include:config.yaml}"`` syntax is also supported.
 
         Resolver expressions embedded inside a larger string are interpolated
         into the surrounding text. Only scalar values may be interpolated;
         attempting to embed a dictionary or list raises a ``PyAMLException``.
-
-        After resolver expansion, plain strings that refer to supported
-        configuration files are loaded automatically.
 
         Args:
             value: The string value to expand.
@@ -492,68 +513,26 @@ class ConfigLoader(ABC):
             input consists solely of a resolver expression.
         """
 
-        full_match = RESOLVER_PATTERN.fullmatch(value)
-        if full_match:
-            return self._resolve_resolver_expression(_resolver_expression(full_match))
-
-        # Handle embedded case
-        def replace(match: re.Match[str]) -> str:
-            """
-            Replace one embedded resolver expression with its value.
-
-            Parameters
-            ----------
-            match : re.Match[str]
-                Match containing the resolver expression to expand.
-
-            Returns
-            -------
-            str
-                String representation of the resolved scalar value.
-            """
-            expression = _resolver_expression(match)
-            resolved = self._resolve_resolver_expression(expression)
+        parts: list[str] = []
+        cursor = 0
+        for expression in _resolver_expressions(value):
+            resolver = RESOLVERS.get(expression.name)
+            if resolver is None:
+                raise PyAMLException(f"Unknown resolver '{expression.name}'")
+            resolved = resolver(expression.payload, self.context)
+            if expression.start == 0 and expression.end == len(value):
+                return resolved
 
             if isinstance(resolved, (dict, list)):
                 raise PyAMLException(
-                    f"Resolver '{expression}' returned a {type(resolved).__name__}, "
+                    f"Resolver '{expression.name}' returned a {type(resolved).__name__}, "
                     "which cannot be interpolated into a string."
                 )
 
-            return str(resolved)
-
-        value = RESOLVER_PATTERN.sub(replace, value)
-
-        return value
-
-    def _resolve_resolver_expression(self, expr: str) -> Any:
-        """
-        Resolve a single resolver expression.
-
-        The expression must have the form ``"<resolver>:<payload>"``, for
-        example ``"env:HOME"`` or ``"include:config.yaml"``. The resolver is
-        looked up in the global resolver registry and invoked with the
-        supplied payload.
-
-        Args:
-            expr: Resolver expression without the surrounding ``"${...}"``.
-
-        Returns:
-            The value returned by the matching resolver.
-
-        Raises:
-            PyAMLException: If the expression is malformed or references an
-                unknown resolver.
-        """
-        if ":" not in expr:
-            raise PyAMLException(f"Invalid resolver expression '{expr}'")
-
-        prefix, payload = expr.split(":", 1)
-        resolver = RESOLVERS.get(prefix.strip())
-        if resolver is None:
-            raise PyAMLException(f"Unknown resolver '{prefix.strip()}'")
-
-        return resolver(payload.strip(), self.context)
+            parts.extend((value[cursor : expression.start], str(resolved)))
+            cursor = expression.end
+        parts.append(value[cursor:])
+        return "".join(parts)
 
     def _expand_dict(self, data: dict) -> dict:
         """Recursively expand dictionary values and enrich cycle errors with location information."""
@@ -590,7 +569,7 @@ class ConfigLoader(ABC):
         expanded: list[Any] = []
 
         for item in items:
-            is_include = include_reference(item) is not None
+            is_include = resolver_payload(item, "include") is not None
 
             value = self.expand(item)
 
