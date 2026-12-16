@@ -80,6 +80,7 @@ class Orbit(TuningTool, DynamicValidation):
         Dynamically loads a response matrix.
     correct(...)
         Perform orbit correction using the configured response matrix and corrector arrays.
+        With ``apply=False``, only compute the corrector changes.
     set_weight(name, weight, plane=None)
         Set the weight of a response-matrix input or output.
     set_virtual_weight(weight)
@@ -264,7 +265,8 @@ class Orbit(TuningTool, DynamicValidation):
         virtual_target: Optional[float] = None,
         orbits_to_average: int = 1,
         callback: Optional[Callable] = None,
-    ):
+        apply: bool = True,
+    ) -> dict[str, float]:
         """
         Perform orbit correction using the configured response matrix and corrector
         arrays.
@@ -312,6 +314,15 @@ class Orbit(TuningTool, DynamicValidation):
             Data includes the attached ``mode`` and this tool as ``source``.
             Return ``True`` to continue; a false value raises ``KeyboardInterrupt``
             and aborts correction before applying trims.
+        apply : bool, default True
+            If False, compute the corrector changes without sending them.
+
+        Returns
+        -------
+        dict[str, float]
+            Corrector strength changes keyed by corrector name, gains included.
+            When RF correction is used, the RF-frequency change in hertz is
+            under the ``"rf"`` key.
 
         Raises
         ------
@@ -416,13 +427,19 @@ class Orbit(TuningTool, DynamicValidation):
                 )
             data_to_send[idx] += trims[name]
 
+        if rf_flag:
+            trims["rf"] = rf_trim
+
+        if not apply:
+            return trims
+
         # send trims
         corr_array.strength.set(data_to_send)
         if rf_flag:
             rf_frequency = self.rf_plant.frequency.get()
             self.rf_plant.frequency.set(rf_frequency + rf_trim)
 
-        return
+        return trims
 
     def set_weight(self, name: str, weight: float, plane: Optional[Literal["H", "V"]] = None) -> None:
         """

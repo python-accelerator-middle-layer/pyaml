@@ -290,3 +290,34 @@ def test_tuning_orbit_correction_config():
     with pytest.raises(PyAMLConfigException):
         Factory.build(config_dict, ignore_external=False)
     Factory.clear()
+
+
+def test_tuning_orbit_correction_no_apply():
+    parent_folder = Path(__file__).parent
+    config_path = parent_folder.joinpath("..", "config", "EBSOrbit.yaml").resolve()
+    sr = Accelerator.load(config_path)
+    element_holder = sr.design
+    orbit = element_holder.tool.orbit
+
+    np.random.seed(42)
+    hcorr = element_holder.magnet.get_array("HCorr")
+    vcorr = element_holder.magnet.get_array("VCorr")
+    hcorr.strength.set(hcorr.strength.get() + 1e-6 * np.random.normal(size=len(hcorr)))
+    vcorr.strength.set(vcorr.strength.get() + 1e-6 * np.random.normal(size=len(vcorr)))
+    h_before = hcorr.strength.get()
+    v_before = vcorr.strength.get()
+    frf = element_holder.rf.frequency.get()
+
+    trims = orbit.correct(rf=True, apply=False)
+
+    # nothing was sent
+    assert np.array_equal(hcorr.strength.get(), h_before)
+    assert np.array_equal(vcorr.strength.get(), v_before)
+    assert element_holder.rf.frequency.get() == frf
+    assert set(trims) == set(hcorr.names()) | set(vcorr.names()) | {"rf"}
+
+    # applying the same correction sends the computed changes
+    orbit.correct(rf=True)
+    np.testing.assert_allclose(hcorr.strength.get() - h_before, [trims[n] for n in hcorr.names()], rtol=0, atol=1e-15)
+    np.testing.assert_allclose(vcorr.strength.get() - v_before, [trims[n] for n in vcorr.names()], rtol=0, atol=1e-15)
+    assert np.isclose(element_holder.rf.frequency.get() - frf, trims["rf"], rtol=0, atol=1e-6)
