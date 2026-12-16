@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from pyaml.accelerator import Accelerator
 from pyaml.common.constants import Action
@@ -42,6 +43,17 @@ def test_chroma_tool():
     assert np.abs(Qp[1] - 5.0) < 1e-3
     assert np.abs(QpAT[0] - 8.0) < 1e-2
     assert np.abs(QpAT[1] - 5.0) < 1e-2
+
+
+@pytest.mark.parametrize("tool_name", ["tune", "chromaticity"])
+def test_set_does_not_wait_after_last_iteration(tool_name, monkeypatch):
+    sr: Accelerator = Accelerator.load("tests/config/EBSOrbit.yaml", include_locations=False)
+    tool = getattr(sr.design.tool, tool_name)
+    waits = []
+    monkeypatch.setattr(tool, "readback", lambda: np.array([0.0, 0.0]))
+    monkeypatch.setattr(tool, "add", lambda delta, wait_time=0.0: waits.append(wait_time))
+    tool.set(np.array([0.1, 0.1]), iter=3, wait_time=2.0)
+    assert waits == [2.0, 2.0, 0]
 
 
 def test_chroma_add():
