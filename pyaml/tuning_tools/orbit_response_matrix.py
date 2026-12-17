@@ -262,7 +262,7 @@ class OrbitResponseMatrix(MeasurementTool, DynamicValidation):
                     logger.warning(f"Restoring {current_steerer} to initial setpoint.")
                     interface.set(current_steerer, initial_setpoint)
                 else:
-                    logger.warning(f"Steerer {current_steerer} is already at its original setpoint.")
+                    logger.info(f"Steerer {current_steerer} is already at its original setpoint.")
             self._callback_data = {"idx": idx}
             self.send_callback(Action.RESTORE, raiseException=False)
 
