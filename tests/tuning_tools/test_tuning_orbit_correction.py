@@ -292,7 +292,7 @@ def test_tuning_orbit_correction_config():
     Factory.clear()
 
 
-def test_tuning_orbit_correction_no_apply():
+def test_tuning_orbit_compute_correction():
     parent_folder = Path(__file__).parent
     config_path = parent_folder.joinpath("..", "config", "EBSOrbit.yaml").resolve()
     sr = Accelerator.load(config_path)
@@ -308,7 +308,7 @@ def test_tuning_orbit_correction_no_apply():
     v_before = vcorr.strength.get()
     frf = element_holder.rf.frequency.get()
 
-    trims = orbit.correct(rf=True, apply=False)
+    trims = orbit.compute_correction(rf=True)
 
     # nothing was sent
     assert np.array_equal(hcorr.strength.get(), h_before)
@@ -316,8 +316,9 @@ def test_tuning_orbit_correction_no_apply():
     assert element_holder.rf.frequency.get() == frf
     assert set(trims) == set(hcorr.names()) | set(vcorr.names()) | {"rf"}
 
-    # applying the same correction sends the computed changes
-    orbit.correct(rf=True)
+    # correct() sends the same changes and returns them
+    applied = orbit.correct(rf=True)
+    assert applied.keys() == trims.keys()
     np.testing.assert_allclose(hcorr.strength.get() - h_before, [trims[n] for n in hcorr.names()], rtol=0, atol=1e-15)
     np.testing.assert_allclose(vcorr.strength.get() - v_before, [trims[n] for n in vcorr.names()], rtol=0, atol=1e-15)
     assert np.isclose(element_holder.rf.frequency.get() - frf, trims["rf"], rtol=0, atol=1e-6)
