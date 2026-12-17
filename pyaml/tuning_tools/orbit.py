@@ -80,6 +80,8 @@ class Orbit(TuningTool, DynamicValidation):
         Dynamically loads a response matrix.
     compute_correction(...)
         Compute the corrector changes for an orbit correction without sending them.
+    apply_correction(trims)
+        Send corrector changes returned by ``compute_correction`` without reading the orbit.
     correct(...)
         Perform orbit correction using the configured response matrix and corrector arrays.
     set_weight(name, weight, plane=None)
@@ -272,8 +274,8 @@ class Orbit(TuningTool, DynamicValidation):
 
         Read the orbit and compute the corrector changes, and the RF-frequency
         change when ``rf`` is set, from the configured response matrix. Nothing
-        is sent to the correctors or the RF plant; :meth:`correct` applies the
-        same result.
+        is sent to the correctors or the RF plant; pass the result to
+        :meth:`apply_correction` to send it.
 
         Parameters
         ----------
@@ -446,8 +448,8 @@ class Orbit(TuningTool, DynamicValidation):
         Perform orbit correction using the configured response matrix and corrector
         arrays.
 
-        Compute the correction with :meth:`compute_correction` and send it to the
-        correctors, and to the RF plant when ``rf`` is set.
+        Compute the correction with :meth:`compute_correction` and send it with
+        :meth:`apply_correction`.
 
         Parameters
         ----------
@@ -481,20 +483,62 @@ class Orbit(TuningTool, DynamicValidation):
             callback=callback,
         )
 
-        corr_array = self._corrector_array(plane)
-        corrector_to_index = {name: idx for idx, name in enumerate(corr_array.names())}
-        data_to_send = corr_array.strength.get()
-        for name, trim in trims.items():
-            if name != "rf":
-                data_to_send[corrector_to_index[name]] += trim
+        self.apply_correction(trims)
+        return trims
 
-        # send trims
-        corr_array.strength.set(data_to_send)
+    def apply_correction(self, trims: dict[str, float]) -> None:
+        """
+        Send corrector changes, typically ones returned by :meth:`compute_correction`.
+
+        The orbit is not read. Each value is a change added to the present
+        setpoint, not an absolute setpoint, so applying the same dict twice
+        doubles the correction.
+
+        Parameters
+        ----------
+        trims : dict[str, float]
+            Corrector strength changes keyed by corrector name, and optionally
+            the RF-frequency change in hertz under the ``"rf"`` key. Correctors
+            not in the dict are left unchanged. An empty dict, which
+            :meth:`compute_correction` returns when there is nothing to correct,
+            sends nothing.
+
+        Raises
+        ------
+        PyAMLException
+            If ``trims`` names a corrector that is not in this tool's corrector
+            arrays, holds a non-finite value, or has an ``"rf"`` entry while no
+            RF plant is configured. Nothing is sent in these cases.
+        """
+        hnames = set(self.hcorrectors.names())
+        vnames = set(self.vcorrectors.names())
+        names = set(trims) - {"rf"}
+        unknown = sorted(names - hnames - vnames)
+        if unknown:
+            raise PyAMLException(f"{self.get_name()}: correctors not in the orbit correction arrays: {', '.join(unknown)}.")
+        not_finite = sorted(name for name, value in trims.items() if not np.isfinite(value))
+        if not_finite:
+            raise PyAMLException(f"{self.get_name()}: non-finite changes for: {', '.join(not_finite)}.")
+        if "rf" in trims and self.rf_plant is None:
+            raise PyAMLException("RF plant is not defined!")
+
+        if names:
+            # write one plane only when the changes touch one plane only
+            if names <= hnames:
+                corr_array = self.hcorrectors
+            elif names <= vnames:
+                corr_array = self.vcorrectors
+            else:
+                corr_array = self.correctors
+            corrector_to_index = {name: idx for idx, name in enumerate(corr_array.names())}
+            data_to_send = corr_array.strength.get()
+            for name in names:
+                data_to_send[corrector_to_index[name]] += trims[name]
+            corr_array.strength.set(data_to_send)
+
         if "rf" in trims:
             rf_frequency = self.rf_plant.frequency.get()
             self.rf_plant.frequency.set(rf_frequency + trims["rf"])
-
-        return trims
 
     def _corrector_array(self, plane: Optional[Literal["H", "V"]]) -> MagnetArray:
         """Return the corrector array for ``plane``, both planes when None."""
