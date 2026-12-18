@@ -4,7 +4,7 @@ import pytest
 
 from pyaml.accelerator import Accelerator
 from pyaml.common.element import Element
-from pyaml.common.exception import PyAMLException
+from pyaml.common.exception import PyAMLConfigException, PyAMLException
 from pyaml.diagnostics.tune_monitor import BetatronTuneMonitor
 from pyaml.magnet.identity_model import IdentityMagnetModel
 from pyaml.magnet.quadrupole import Quadrupole
@@ -279,20 +279,55 @@ def test_add_rolls_back_initialization_failure(accelerator_factory, monkeypatch,
         assert holder[existing.name].post_init_count == 1
 
 
-@pytest.mark.parametrize("invalid_element", [None, {}, object()])
+@pytest.mark.parametrize("invalid_element", [None, [], object()])
 def test_add_rejects_non_elements(accelerator_factory, invalid_element):
     accelerator = accelerator_factory(simulators=(), controls=())
 
-    with pytest.raises(TypeError, match="Accelerator.add\\(\\) expects an Element"):
+    with pytest.raises(TypeError, match="Accelerator.add\\(\\) expects an Element or dict"):
         accelerator.add(invalid_element)
 
 
-def test_add_device_uses_the_same_binding_and_initialization(accelerator_factory):
+@pytest.mark.parametrize(
+    "class_config",
+    [
+        {"type": "pyaml.diagnostics.tune_monitor"},
+        {"class_path": "pyaml.diagnostics.tune_monitor.BetatronTuneMonitor"},
+    ],
+)
+def test_add_config_uses_the_same_binding_and_initialization(accelerator_factory, class_config):
     accelerator = accelerator_factory()
 
-    accelerator.add_device({"type": "pyaml.diagnostics.tune_monitor", "name": "NEW_TUNE"})
+    assert accelerator.add({**class_config, "name": "NEW_TUNE"}) is None
 
     for holder in accelerator.modes().values():
         monitor = holder.diagnostic.get("NEW_TUNE")
+        assert isinstance(monitor, BetatronTuneMonitor)
         assert monitor.peer is holder
     assert accelerator._devices[0].name == "NEW_TUNE"
+
+
+def test_add_rejects_config_without_an_element(accelerator_factory):
+    accelerator = accelerator_factory()
+
+    with pytest.raises(PyAMLConfigException, match="Invalid device type.*got dict"):
+        accelerator.add({})
+
+    assert accelerator._devices == []
+    assert all(not holder._ALL for holder in accelerator.modes().values())
+
+
+@pytest.mark.parametrize(
+    ("ignore_external", "message"),
+    [
+        (False, "Module 'unavailable_pyaml_add_device' cannot be found"),
+        (True, "Invalid device type.*got NoneType"),
+    ],
+)
+def test_add_config_preserves_ignore_external_behavior(accelerator_factory, ignore_external, message):
+    accelerator = accelerator_factory()
+
+    with pytest.raises(PyAMLConfigException, match=message):
+        accelerator.add({"type": "unavailable_pyaml_add_device"}, ignore_external=ignore_external)
+
+    assert accelerator._devices == []
+    assert all(not holder._ALL for holder in accelerator.modes().values())
