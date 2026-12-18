@@ -8,16 +8,17 @@ accelerator parameters, including attachment to a simulator or control system.
 import copy
 from typing import Self
 
-from ..common.element import Element
 from ..common.holders.element_holder import ElementHolder
+from .callback_tool import CallbackTool
 
 
-class TuningTool(Element):
+class TuningTool(CallbackTool):
     """
     Base class for tools that measure or adjust accelerator parameters.
 
     Tuning tools are configured independently and attached to an element holder
-    before they access accelerator devices.
+    before they access accelerator devices. They report progress through the
+    callback helpers of :class:`CallbackTool`.
 
     Parameters
     ----------
