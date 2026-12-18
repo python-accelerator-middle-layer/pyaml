@@ -78,10 +78,8 @@ class Accelerator(DynamicValidation):
         Set the moment compaction factor for all simulators and control systems.
     set_harmonic_number(h)
         Set the number of bucket.
-    add_device(config, ignore_external=False)
-        Dynamically add a device to this accelerator.
-    add(element)
-        Bind and register an element or tool in every mode.
+    add(element, ignore_external=False)
+        Construct an element from a dictionary if needed, then bind and register it in every mode.
     post_init()
         Method triggered after all initialisations are done
     get_description()
@@ -255,7 +253,7 @@ class Accelerator(DynamicValidation):
         self._set_properties("_set_harmonic", h)
         self._harmonic_number = h
 
-    def add(self, element: Element) -> None:
+    def add(self, element: Element | dict, ignore_external: bool = False) -> None:
         """
         Bind and register an element or tool in every mode.
 
@@ -268,14 +266,21 @@ class Accelerator(DynamicValidation):
 
         Parameters
         ----------
-        element : Element
+        element : Element or dict
             Element to add, including tuning and measurement tools, magnets,
-            BPMs, RF plants, and diagnostics.
+            BPMs, RF plants, and diagnostics, or a configuration dictionary
+            from which to construct one.
+        ignore_external : bool, optional
+            When constructing from a dictionary, allow unavailable external
+            modules to resolve to ``None``. The resulting top-level object
+            must still be an Element. Ignored for an existing Element.
 
         Raises
         ------
         TypeError
-            If the supplied object is not an Element.
+            If the supplied object is neither an Element nor a dictionary.
+        PyAMLConfigException
+            If the configuration cannot be built or does not produce an Element.
         PyAMLException
             If the element's name is already registered in any mode, or
             backend binding or initialization fails. Binding and initialization
@@ -301,9 +306,20 @@ class Accelerator(DynamicValidation):
             sr.add(tune)
             print(sr.design.tool.get("ALTUNE").tune_monitor)
             print(sr.live.tool.get("ALTUNE").tune_monitor)
+
+            sr.add({
+                "class_path": "pyaml.diagnostics.tune_monitor.BetatronTuneMonitor",
+                "name": "NEW_TUNE",
+            })
         """
+        if isinstance(element, dict):
+            element = Factory.build(element, ignore_external)
+            if not isinstance(element, Element):
+                raise PyAMLConfigException(
+                    f"Invalid device type, Element or sub classes of Element expected but got {type(element).__name__}"
+                )
         if not isinstance(element, Element):
-            raise TypeError(f"Accelerator.add() expects an Element, got {type(element).__name__}")
+            raise TypeError(f"Accelerator.add() expects an Element or dict, got {type(element).__name__}")
 
         holders = (*self._simulators.values(), *self._controls.values())
         for holder in holders:
@@ -353,27 +369,6 @@ class Accelerator(DynamicValidation):
         if self._devices is None:
             self._devices = []
         self._devices.append(element)
-
-    def add_device(self, config: dict, ignore_external=False):
-        """
-        Dynamically add a device to this accelerator.
-
-        Parameters
-        ----------
-        config : dict
-            Configuration dictionary describing the device to add.
-        ignore_external : bool
-            Ignore external modules and return ``None`` for objects that
-            cannot be created. Pydantic schemas that support an absent object
-            should declare the corresponding fields as optional.
-        """
-        dev = Factory.build(config, ignore_external)
-        if not isinstance(dev, Element):
-            raise PyAMLConfigException(
-                "Invalid device type, Element or sub classes of Element expected " + f"but got {dev.__class__.__name__}"
-            )
-
-        self.add(dev)
 
     def post_init(self):
         """
