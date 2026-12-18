@@ -1,0 +1,97 @@
+class: pyaml.accelerator.Accelerator
+machine: sr
+facility: pySC
+energy: 6000000000.0
+simulators:
+  - class: pyaml.lattice.simulator.Simulator
+    lattice: fodo_1gev_6d.json
+    name: design
+# controls:
+# - class: pySC2pyaml.controlsystem.pySCControlSystem
+#   name: live
+#   port: 13131
+#   ip_address: 127.0.0.1
+#   catalog:
+#     class: pySC2pyaml.catalog.pySCCatalog
+arrays:
+  - class: pyaml.arrays.magnet.Magnet
+    name: HCorr
+    elements:
+      - BC_001
+      - BC_002
+  - class: pyaml.arrays.magnet.Magnet
+    name: VCorr
+    elements:
+      - COR_001
+      - COR_002
+  - type: pyaml.arrays.bpm
+    name: BPM
+    elements:
+      - BPM_001
+      - BPM_002
+      - BPM_003
+devices:
+- class: pyaml.magnet.serialized_magnet_trims.SerializedMagnetsWithTrims
+  name: B
+  function: B0
+  elements:
+    - B_001
+    - B_002
+    - B_003
+  model:
+    class: pyaml.magnet.linear_serialized_with_trims_model.LinearSerializedMagnetWithTrimsModel
+    calibration_factors: 20.013845711889118
+    calibration_offsets: 0.
+    unit: m-1
+    hardware_unit: A
+    curves:
+      type: pyaml.magnet.csvcurve
+      file: dummy_curve.csv
+    powerconverter: MAGNET/B/B1L
+    trims:
+      - class: pyaml.magnet.trim_coil.TrimCoil
+        element: B_001
+        name: BC_001
+        trim_factor: 1
+        powerconverter: MAGNET/B_001/B1L
+      - class: pyaml.magnet.trim_coil.TrimCoil
+        element: B_002
+        name: BC_002
+        trim_factor: 1
+        powerconverter: MAGNET/B_002/B1L
+- class: pyaml.tuning_tools.orbit_response_matrix.OrbitResponseMatrix
+  bpm_array_name: BPM
+  hcorr_array_name: HCorr
+  vcorr_array_name: VCorr
+  corrector_delta: 1e-6
+  name: DEFAULT_ORBIT_RESPONSE_MATRIX
+- ${template:bpm_template,BPM_001}
+- ${template:bpm_template,BPM_002}
+- ${template:bpm_template,BPM_003}
+- ${template:vcorr_template,COR_001}
+- ${template:vcorr_template,COR_002}
+templates:
+  - name: bpm_template
+    parameters:
+      - name
+    config:
+        class: pyaml.diagnostics.bpm.BPM
+        name: "{name}"
+        x_pos: BPM/{name}/X
+        y_pos: BPM/{name}/Y
+  - name: vcorr_template
+    parameters:
+      - name
+    config:
+        class: pyaml.magnet.vcorrector.VCorrector
+        name: "{name}"
+        lattice_names: "{name}"
+        model:
+          class: pyaml.magnet.linear_model.LinearMagnetModel
+          calibration_factor: 20.013845711889118
+          calibration_offset: 0.
+          unit: m-1
+          hardware_unit: A
+          curve:
+            type: pyaml.magnet.csvcurve
+            file: dummy_curve.csv
