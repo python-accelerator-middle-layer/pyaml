@@ -29,10 +29,10 @@ class pySCInterface:
         Name of the BPM array used for orbit readback.
     rf_plant_name : Optional[str]
         Optional RF plant name, required for RF-related pySC operations.
-    callback : Callable, optional
-        Called as ``callback(action, data)`` with ``Action.BEFORE_BPM_READING``
-        before each BPM acquisition.  Return ``True`` to continue;
-        a false value raises ``KeyboardInterrupt``.
+    send_callback : Callable, optional
+        The calling tool's ``send_callback``, called with
+        ``Action.BEFORE_BPM_READING`` before each BPM acquisition. It raises
+        ``KeyboardInterrupt`` when the user callback asks to abort.
     orbits_to_average : int, default 1
         Positive number of BPM acquisitions to average per ``get_orbit()`` call.
 
@@ -93,7 +93,7 @@ class pySCInterface:
         ``read_wait_time`` delay, including each sample used in the average.
         """
         if self.send_callback is not None:
-            self.send_callback(Action.BEFORE_BPM_READING, {})
+            self.send_callback(Action.BEFORE_BPM_READING)
         time.sleep(self.read_wait_time)
         positions = self.bpm_array.position.get()
         x = positions[:, 0] / self.orbits_to_average
@@ -101,7 +101,7 @@ class pySCInterface:
 
         for _ in range(1, self.orbits_to_average):
             if self.send_callback is not None:
-                self.send_callback(Action.BEFORE_BPM_READING, {})
+                self.send_callback(Action.BEFORE_BPM_READING)
             time.sleep(self.read_wait_time)
             positions = self.bpm_array.position.get()
             x += positions[:, 0] / self.orbits_to_average
