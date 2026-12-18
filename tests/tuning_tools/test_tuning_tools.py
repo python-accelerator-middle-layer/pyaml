@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import numpy as np
 
 from pyaml.accelerator import Accelerator
@@ -9,13 +11,16 @@ def callback(action: Action, data: dict):
     return True
 
 
-def test_tune_tool():
+def test_tune_tool(monkeypatch):
     sr = Accelerator.load("tests/config/EBSTune.yaml", include_locations=False)
     sr.design.get_lattice().disable_6d()
     sr.design.tool.trm.measure(callback=callback)
     sr.design.tool.trm.save("tunemat.json")
     sr.design.tool.tune.load("tunemat.json")
-    sr.design.tool.tune.set([0.17, 0.32], iter=2)
+    waits = []
+    monkeypatch.setattr("pyaml.tuning_tools.tune.sleep", waits.append)
+    sr.design.tool.tune.set([0.17, 0.32], iter=2, wait_time=2.0)
+    assert waits == [2.0, 0]  # no wait after the last iteration
     tune = sr.design.tool.tune.readback()
     assert np.abs(tune[0] - 0.17) < 1e-5
     assert np.abs(tune[1] - 0.32) < 1e-5
@@ -32,10 +37,13 @@ def test_tune_add():
     np.testing.assert_allclose(tune - tune_initial, dtune, atol=1e-5)
 
 
-def test_chroma_tool():
+def test_chroma_tool(monkeypatch):
     sr: Accelerator = Accelerator.load("tests/config/EBSOrbit.yaml", include_locations=False)
     sr.design.get_lattice().enable_6d()
-    sr.design.tool.chromaticity.set([8.0, 5.0], iter=2)
+    waits = []
+    monkeypatch.setattr("pyaml.tuning_tools.chromaticity.time", SimpleNamespace(sleep=waits.append))
+    sr.design.tool.chromaticity.set([8.0, 5.0], iter=2, wait_time=2.0)
+    assert waits == [2.0, 0]  # no wait after the last iteration
     QpAT = sr.design.get_lattice().get_chrom()[:-1]
     Qp = sr.design.tool.chromaticity.readback()
     assert np.abs(Qp[0] - 8.0) < 1e-3

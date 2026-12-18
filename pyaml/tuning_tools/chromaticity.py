@@ -167,7 +167,7 @@ class Chromaticity(TuningTool, DynamicValidation):
         """
         for i in range(iter):
             diff_chroma = chroma - self.readback()
-            if i == iter:
+            if i == iter - 1:
                 wait_time = 0  # do not wait on last iteration
             self.add(diff_chroma, wait_time)
         self._setpoint = np.array(chroma)

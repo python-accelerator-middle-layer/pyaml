@@ -187,7 +187,7 @@ class Tune(TuningTool, DynamicValidation):
             raise PyAMLException("Tune.add(): invalid input tune dimension, (2,) expected")
         for i in range(iter):
             diff_tune = tune - self.readback()
-            if i == iter:
+            if i == iter - 1:
                 wait_time = 0  # do not wait on last iteration
             self.add(diff_tune, wait_time)
         self._setpoint = np.array(tune)
