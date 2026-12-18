@@ -14,8 +14,8 @@ controls:
 - type: tango.pyaml.controlsystem
   name: live
   tango_host: localhost:11000
-  catalog: ${include:catalogs.yaml}
-arrays: ${include:arrays.yaml}
+  catalog: $include(catalogs.yaml)
+arrays: $include(arrays.yaml)
 devices:
-- ${include:devices.yaml}
-- ${include:tuning_tools.yaml}
+- $include(devices.yaml)
+- $include(tuning_tools.yaml)

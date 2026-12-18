@@ -60,10 +60,11 @@ def test_template_registry_rejects_duplicate_names():
 
 
 @pytest.mark.parametrize("suffix", [".yaml", ".json"])
-def test_standalone_loads_have_fresh_template_registries(tmp_path, suffix):
+@pytest.mark.parametrize("expression", ["$template(device,Q1)", "$template( device,Q1 )"])
+def test_standalone_loads_have_fresh_template_registries(tmp_path, suffix, expression):
     path = _write_config(
         tmp_path / ("config" + suffix),
-        {"templates": [_template_definition()], "devices": ["${template:device,Q1}"]},
+        {"templates": [_template_definition()], "devices": [expression]},
     )
 
     first = load(str(path))
@@ -72,7 +73,7 @@ def test_standalone_loads_have_fresh_template_registries(tmp_path, suffix):
     assert first["devices"][0]["name"] == "Q1"
     assert second["devices"][0]["name"] == "Q1"
 
-    use_only = _write_config(tmp_path / "use.yaml", {"devices": ["${template:device,Q1}"]})
+    use_only = _write_config(tmp_path / "use.yaml", {"devices": [expression]})
     with pytest.raises(PyAMLException, match="Invalid template resolver call"):
         load(str(use_only))
 
@@ -80,7 +81,7 @@ def test_standalone_loads_have_fresh_template_registries(tmp_path, suffix):
 def test_configuration_managers_have_independent_templates(tmp_path):
     first_definitions = _write_config(tmp_path / "first.yaml", {"templates": [_template_definition("first-")]})
     second_definitions = _write_config(tmp_path / "second.json", {"templates": [_template_definition("second-")]})
-    usage = _write_config(tmp_path / "usage.yaml", {"devices": ["${template:device,Q1}"]})
+    usage = _write_config(tmp_path / "usage.yaml", {"devices": ["$template(device,Q1)"]})
     first = ConfigurationManager()
     second = ConfigurationManager()
 
@@ -101,7 +102,7 @@ def test_configuration_managers_have_independent_templates(tmp_path):
 
 def test_manager_category_clear_preserves_templates(tmp_path):
     definitions = _write_config(tmp_path / "definitions.yaml", {"templates": [_template_definition()]})
-    usage = _write_config(tmp_path / "usage.yaml", {"devices": ["${template:device,Q1}"]})
+    usage = _write_config(tmp_path / "usage.yaml", {"devices": ["$template(device,Q1)"]})
     manager = ConfigurationManager()
     manager.add(definitions)
     manager.add(usage)
@@ -114,7 +115,7 @@ def test_manager_category_clear_preserves_templates(tmp_path):
 
 def test_manager_clear_resets_template_registration(tmp_path):
     definitions = _write_config(tmp_path / "definitions.yaml", {"templates": [_template_definition()]})
-    usage = _write_config(tmp_path / "usage.yaml", {"devices": ["${template:device,Q1}"]})
+    usage = _write_config(tmp_path / "usage.yaml", {"devices": ["$template(device,Q1)"]})
     manager = ConfigurationManager()
     manager.add(definitions)
 
@@ -142,14 +143,14 @@ def test_included_files_and_nested_templates_share_registry(template_config_root
                     "name": "wrapper",
                     "parameters": ["name"],
                     "config": {
-                        "device": "${template:device,{name}}",
-                        "model": "${include:{name}.json}",
-                        "host": "${env:PYAML_TEST_HOST}",
+                        "device": "$template(device,{name})",
+                        "model": "$include({name}.json)",
+                        "host": "$env(PYAML_TEST_HOST)",
                     },
                 }
             ],
-            "definitions": "${include:definitions.yaml}",
-            "result": "${template:wrapper,Q1}",
+            "definitions": "$include(definitions.yaml)",
+            "result": "$template(wrapper,Q1)",
         },
     )
 
@@ -166,7 +167,7 @@ def test_included_files_and_nested_templates_share_registry(template_config_root
 def test_explicit_registry_can_be_shared_between_standalone_loads(tmp_path):
     registry = TemplateManager()
     definitions = _write_config(tmp_path / "definitions.yaml", {"templates": [_template_definition()]})
-    usage = _write_config(tmp_path / "usage.json", {"devices": ["${template:device,Q1}"]})
+    usage = _write_config(tmp_path / "usage.json", {"devices": ["$template(device,Q1)"]})
 
     load(str(definitions), templates=registry)
     result = load(str(usage), templates=registry)
@@ -182,8 +183,8 @@ def test_template_calls_distinguish_no_arguments_from_an_empty_argument(tmp_path
                 {"name": "constant", "parameters": [], "config": {"name": "Q1"}},
                 _template_definition(),
             ],
-            "constant": "${template:constant}",
-            "empty": "${template:device,}",
+            "constant": "$template(constant)",
+            "empty": "$template(device,)",
         },
     )
 
@@ -196,7 +197,7 @@ def test_template_calls_distinguish_no_arguments_from_an_empty_argument(tmp_path
 def test_template_call_without_required_arguments_reports_count_error(tmp_path):
     path = _write_config(
         tmp_path / "missing_argument.yaml",
-        {"templates": [_template_definition()], "result": "${template:device}"},
+        {"templates": [_template_definition()], "result": "$template(device)"},
     )
 
     with pytest.raises(PyAMLConfigException, match=r"Invalid number of arguments.*Expected 1"):
@@ -207,8 +208,8 @@ def test_recursive_template_still_reports_configuration_error(tmp_path):
     path = _write_config(
         tmp_path / "recursive.yaml",
         {
-            "templates": [{"name": "T", "parameters": ["name"], "config": {"child": "${template:T,{name}}"}}],
-            "result": "${template:T,Q1}",
+            "templates": [{"name": "T", "parameters": ["name"], "config": {"child": "$template(T,{name})"}}],
+            "result": "$template(T,Q1)",
         },
     )
 
@@ -231,7 +232,7 @@ def test_accelerator_load_does_not_clear_an_existing_managers_templates(template
             "templates": [_template_definition("other-")],
         },
     )
-    usage = _write_config(tmp_path / "usage.yaml", {"devices": ["${template:device,Q1}"]})
+    usage = _write_config(tmp_path / "usage.yaml", {"devices": ["$template(device,Q1)"]})
 
     for _ in range(2):
         Accelerator.load(str(accelerator))

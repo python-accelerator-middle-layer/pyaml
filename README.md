@@ -21,6 +21,44 @@ Install from PyPI:
 pip install accelerator-middle-layer
 ```
 
+## Configuration resolvers
+
+All registered resolvers use `$resolver(payload)`. Spaces around the payload
+are optional:
+
+```yaml
+host: $env( TANGO_HOST )
+lattice: $path( lattices/ring.mat )
+device: $template( device,Q1 )
+```
+
+Scalar results can also be interpolated in strings, for example
+`"http://$env(HOST):$env(PORT)"`. Expressions occupying the entire value retain
+the resolver's result type, including dictionaries and lists.
+
+Parentheses in resolver payloads and surrounding text must be balanced:
+
+```yaml
+lattice: $path(data/run(1).mat)
+```
+
+Unmatched parentheses raise an error before resolution. Filenames with unmatched
+literal parentheses are unsupported; there is no quoting or escaping mechanism.
+
+Use `$include(filename)` to include YAML or JSON configuration fragments:
+
+```yaml
+arrays: $include( arrays.yaml )
+devices: $include( devices.yaml )
+```
+
+Spaces around the filename are optional. This syntax works in local and HTTP(S)
+configurations, and included lists are flattened when used as list entries.
+In JSON, write the expression as a string: `"devices": "$include( devices.json )"`.
+
+The former `${resolver:payload}` syntax is no longer supported; update existing
+configurations to `$resolver(payload)`.
+
 ## Development
 
 To contribute to pyAML, clone the repository and install it with the development and testing dependencies:
