@@ -218,6 +218,8 @@ class OrbitResponseMatrix(MeasurementTool, DynamicValidation):
             vcorrector_names = self.vcorrectors.names()
             corrector_names = hcorrector_names + vcorrector_names
 
+        initial_setpoints = {name: interface.get(name) for name in corrector_names}
+
         generator = measure_ORM(
             interface=interface,
             corrector_names=corrector_names,
@@ -230,6 +232,7 @@ class OrbitResponseMatrix(MeasurementTool, DynamicValidation):
         aborted = False
         err = None
         idx = 0
+        measurement = None
         try:
             self._init_measure("pyaml.tuning_tools.orbit_response_matrix_data")
             for code, measurement in generator:
@@ -248,7 +251,18 @@ class OrbitResponseMatrix(MeasurementTool, DynamicValidation):
             aborted = True
         finally:
             # Restore steerer strength
-            # TODO
+            if measurement is not None and measurement.last_number + 1 < len(corrector_names):
+                # measurement.last_number contains the index of that previously measurement
+                # steerer. It initializes to -1 before measuring the first steerer.
+                previous_index = measurement.last_number
+                current_steerer = corrector_names[previous_index + 1]
+                current_setpoint = interface.get(current_steerer)
+                initial_setpoint = initial_setpoints[current_steerer]
+                if current_setpoint != initial_setpoint:
+                    logger.warning(f"Restoring {current_steerer} to initial setpoint.")
+                    interface.set(current_steerer, initial_setpoint)
+                else:
+                    logger.info(f"Steerer {current_steerer} is already at its original setpoint.")
             self._callback_data = {"idx": idx}
             self.send_callback(Action.RESTORE, raiseException=False)
 
@@ -256,7 +270,7 @@ class OrbitResponseMatrix(MeasurementTool, DynamicValidation):
             raise (err)
 
         if aborted:
-            logger.warning(f"{self.get_name()} : measurement aborted (settings not restored)")
+            logger.warning(f"{self.get_name()} : measurement aborted")
             return False
 
         orm_data = self._pySC_response_data_to_ORMData(measurement.response_data.model_dump())

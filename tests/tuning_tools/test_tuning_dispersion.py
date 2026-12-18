@@ -47,3 +47,20 @@ def test_tuning_orm(tmp_path):
     saved_data = json.loads(save_path.read_text())
     assert saved_data["reference_frequency"] == reference_frequency
     assert saved_data["observable_names"] == bpms.names()
+
+    # Check that cancellation restores the perturbed RF frequency.
+    initial_frequency = dispersion.rf_plant.frequency.get()
+    applied_frequencies = []
+
+    def cancel_after_apply(action, data):
+        if action == Action.APPLY:
+            applied_frequencies.append(dispersion.rf_plant.frequency.get())
+            return False
+        return True
+
+    completed = dispersion.measure(callback=cancel_after_apply)
+
+    assert completed is False
+    assert len(applied_frequencies) == 1
+    assert applied_frequencies[0] != initial_frequency
+    assert dispersion.rf_plant.frequency.get() == initial_frequency

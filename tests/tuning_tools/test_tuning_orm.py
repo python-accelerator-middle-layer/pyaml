@@ -53,3 +53,21 @@ def test_tuning_orm():
         loaded_data = element_holder.tool.orbit.response_matrix
         assert loaded_data.variable_deltas == orm_data["variable_deltas"]
         assert loaded_data.bipolar is orm_data["bipolar"]
+    # Check that cancellation restores the perturbed corrector.
+    corrector_name = hcorr_names[0]
+    corrector = element_holder.magnet.get(name=corrector_name)
+    initial_strength = corrector.strength.get()
+    applied_strengths = []
+
+    def cancel_after_apply(action, data):
+        if action == Action.APPLY:
+            applied_strengths.append(corrector.strength.get())
+            return False
+        return True
+
+    completed = orm.measure(corrector_names=[corrector_name], callback=cancel_after_apply)
+
+    assert completed is False
+    assert len(applied_strengths) == 1
+    assert applied_strengths[0] != initial_strength
+    assert corrector.strength.get() == initial_strength
