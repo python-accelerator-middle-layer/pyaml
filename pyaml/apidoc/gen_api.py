@@ -78,6 +78,7 @@ modules = [
     "pyaml.rf.rf_transmitter",
     # "pyaml.tuning_tools.LOCO.loco",
     # "pyaml.tuning_tools.SOFB.sofb",
+    "pyaml.tuning_tools.callback_tool",
     "pyaml.tuning_tools.chromaticity",
     "pyaml.tuning_tools.measurement_tool",
     "pyaml.tuning_tools.chromaticity_response_matrix",

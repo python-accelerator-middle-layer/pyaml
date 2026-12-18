@@ -9,11 +9,11 @@ import copy
 import logging
 from abc import ABCMeta, abstractmethod
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable, Self
+from typing import TYPE_CHECKING, Self
 
 from ..common.constants import Action
-from ..common.element import Element
 from ..common.exception import PyAMLException
+from .callback_tool import CallbackTool
 
 if TYPE_CHECKING:
     from ..common.holders.element_holder import ElementHolder
@@ -21,12 +21,13 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class MeasurementTool(Element, metaclass=ABCMeta):
+class MeasurementTool(CallbackTool, metaclass=ABCMeta):
     """
     Base class for response-matrix measurements and accelerator scans.
 
-    Subclasses implement :meth:`measure` and may use the shared callback,
-    result-storage, attachment, and persistence helpers provided here.
+    Subclasses implement :meth:`measure` and may use the result-storage,
+    attachment, and persistence helpers provided here, and the callback
+    helpers of :class:`CallbackTool`.
 
     Parameters
     ----------
@@ -46,7 +47,7 @@ class MeasurementTool(Element, metaclass=ABCMeta):
         Return the most recently stored measurement data.
     save(save_path, with_type='json')
         Save the latest measurement data to disk.
-    send_callback(action, cb_data, raiseException=True)
+    send_callback(action, raiseException=True)
         Notify the caller about measurement progress.
     attach(peer)
         Return a copy attached to an element holder.
@@ -59,22 +60,6 @@ class MeasurementTool(Element, metaclass=ABCMeta):
         super().__init__(name)
         self._latest_measurement: dict = None
         self._peer: "ElementHolder" = None  # Peer: ControlSystem or Simulator
-        self._callback: Callable = None
-        self._callback_data: dict = {}
-
-    @staticmethod
-    def get_peer_from_cb(cbdata: dict) -> "ElementHolder":
-        """
-        Return the ElementHolder that contains this measaurement tool
-        """
-        return MeasurementTool.get_from_cb(cbdata).peer
-
-    @staticmethod
-    def get_from_cb(cbdata: dict) -> "MeasurementTool":
-        """
-        Return the Measurement tool that triggered the callback
-        """
-        return cbdata["source"]
 
     def _fill_device(self, holder: "ElementHolder") -> None:
         holder._fill_tool(self)
@@ -166,60 +151,6 @@ class MeasurementTool(Element, metaclass=ABCMeta):
             np.savez(save_path.resolve(), **data)
         else:
             raise PyAMLException(f"ERROR: Unknown file type to save as: {with_type}.")
-
-    def send_callback(self, action: Action, raiseException: bool = True):
-        """
-        Notify the caller about measurement progress.
-
-        If the registered callback returns ``False``, the scan is aborted by
-        raising ``KeyboardInterrupt`` when ``raiseException`` is ``True``.
-        The measurement tool adds its mode and source to ``cb_data`` before
-        invoking the callback.
-        Callback example:
-
-        .. code-block:: python
-
-            def callback(action: Action, data: dict):
-                print(f"{action}, data:{data}")
-                return True
-
-            # Measure a tune response matrix using the above callback
-            sr.design.tool.trm.measure(callback=callback)
-
-        Parameters
-        ----------
-        action : Action
-          Measurement lifecycle event.
-        raiseException : bool, optional
-          Whether a callback rejection should raise ``KeyboardInterrupt``.
-
-        Returns
-        -------
-        bool
-            Callback result, or ``True`` when no callback is registered.
-        """
-        ok = True
-        cb_data = self._callback_data
-        if self._callback is not None:
-            # Add source and peer
-            cb_data["mode"] = f"{self.attached_to()}"
-            cb_data["source"] = self
-            ok = self._callback(action, cb_data)
-        if not ok and raiseException:
-            # Abort, same as ctrl+C
-            raise KeyboardInterrupt
-        return ok
-
-    def _register_callback(self, callback: Callable):
-        """
-        Register a progress callback for the next measurement.
-
-        Parameters
-        ----------
-        callback : Callable
-            Callable receiving an :class:`Action` and event-data dictionary.
-        """
-        self._callback = callback
 
     def attach(self, peer: "ElementHolder") -> Self:
         """

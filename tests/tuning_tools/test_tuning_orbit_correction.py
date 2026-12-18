@@ -316,12 +316,42 @@ def test_tuning_orbit_compute_correction():
     assert element_holder.rf.frequency.get() == frf
     assert set(trims) == set(hcorr.names()) | set(vcorr.names()) | {"rf"}
 
+    # a callback abort returns None without raising and sends nothing
+    received = []
+
+    def abort(action, data):
+        received.append((action, data["mode"], data["source"]))
+        return False
+
+    assert orbit.compute_correction(rf=True, callback=abort) is None
+    assert orbit.correct(rf=True, callback=abort) is None
+    assert received == 2 * [(Action.BEFORE_BPM_READING, orbit.attached_to(), orbit)]
+
+    # other exceptions reach the caller
+    def fail(action, data):
+        raise RuntimeError("callback failed")
+
+    with pytest.raises(RuntimeError, match="callback failed"):
+        orbit.correct(rf=True, callback=fail)
+
+    assert np.array_equal(hcorr.strength.get(), h_before)
+    assert np.array_equal(vcorr.strength.get(), v_before)
+    assert element_holder.rf.frequency.get() == frf
+
     # correct() sends the same changes and returns them
     applied = orbit.correct(rf=True)
     assert applied.keys() == trims.keys()
     np.testing.assert_allclose(hcorr.strength.get() - h_before, [trims[n] for n in hcorr.names()], rtol=0, atol=1e-15)
     np.testing.assert_allclose(vcorr.strength.get() - v_before, [trims[n] for n in vcorr.names()], rtol=0, atol=1e-15)
     assert np.isclose(element_holder.rf.frequency.get() - frf, trims["rf"], rtol=0, atol=1e-6)
+
+    # measurements that read the orbit through the same interface stop on a false
+    # result before a BPM reading too
+    def abort_on_bpm_reading(action, data):
+        return action != Action.BEFORE_BPM_READING
+
+    assert element_holder.tool.orm.measure(callback=abort_on_bpm_reading) is False
+    assert element_holder.tool.dispersion.measure(callback=abort_on_bpm_reading) is False
 
 
 def test_tuning_orbit_apply_correction():

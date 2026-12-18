@@ -268,7 +268,7 @@ class Orbit(TuningTool, DynamicValidation):
         virtual_target: Optional[float] = None,
         orbits_to_average: int = 1,
         callback: Optional[Callable] = None,
-    ) -> dict[str, float]:
+    ) -> dict[str, float] | None:
         """
         Compute the orbit correction without sending it.
 
@@ -318,31 +318,30 @@ class Orbit(TuningTool, DynamicValidation):
             Called as ``callback(action, data)`` with ``Action.BEFORE_BPM_READING``
             before each BPM acquisition, including each sample in an average.
             Data includes the attached ``mode`` and this tool as ``source``.
-            Return ``True`` to continue; a false value raises ``KeyboardInterrupt``
-            and aborts the computation.
+            Return ``True`` to continue; a false value aborts the computation.
 
         Returns
         -------
-        dict[str, float]
+        dict[str, float] or None
             Corrector strength changes keyed by corrector name, gains included.
             When RF correction is used, the RF-frequency change in hertz is
-            under the ``"rf"`` key.
+            under the ``"rf"`` key. ``None`` when the callback aborted.
 
         Raises
         ------
         ValueError
             If ``orbits_to_average`` is not a positive integer.
-        KeyboardInterrupt
-            If the callback requests an abort.
         """
 
         if self._pySC_response_matrix is None:
             raise PyAMLException(f"{self.get_name()} does not have a response_matrix.")
 
+        self._register_callback(callback)
+        self._callback_data = {}
         interface = pySCInterface(
             element_holder=self.peer,
             bpm_array_name=self.bpm_array_name,
-            send_callback=callback,
+            send_callback=self.send_callback,
             orbits_to_average=orbits_to_average,
         )
 
@@ -359,32 +358,37 @@ class Orbit(TuningTool, DynamicValidation):
         if virtual_target is None:
             virtual_target = self.virtual_target
 
-        if plane is None or plane == "H":
-            trims_h = orbit_correction(
-                interface=interface,
-                response_matrix=self._pySC_response_matrix,
-                method="svd_values",
-                parameter=sv_h,
-                virtual=True,
-                apply=False,
-                plane="H",
-                reference=reference,
-                rf=rf,
-                virtual_target=virtual_target,
-            )
+        try:
+            if plane is None or plane == "H":
+                trims_h = orbit_correction(
+                    interface=interface,
+                    response_matrix=self._pySC_response_matrix,
+                    method="svd_values",
+                    parameter=sv_h,
+                    virtual=True,
+                    apply=False,
+                    plane="H",
+                    reference=reference,
+                    rf=rf,
+                    virtual_target=virtual_target,
+                )
 
-        if plane is None or plane == "V":
-            trims_v = orbit_correction(
-                interface=interface,
-                response_matrix=self._pySC_response_matrix,
-                method="svd_values",
-                parameter=sv_v,
-                virtual=False,
-                apply=False,
-                plane="V",
-                reference=reference,
-                rf=False,
-            )
+            if plane is None or plane == "V":
+                trims_v = orbit_correction(
+                    interface=interface,
+                    response_matrix=self._pySC_response_matrix,
+                    method="svd_values",
+                    parameter=sv_v,
+                    virtual=False,
+                    apply=False,
+                    plane="V",
+                    reference=reference,
+                    rf=False,
+                )
+        except KeyboardInterrupt:
+            # Only the orbit has been read so far: nothing to restore.
+            logger.warning(f"{self.get_name()} : correction aborted, nothing sent")
+            return None
 
         eff_gain_h = gain_h if gain_h is not None else gain
         eff_gain_v = gain_v if gain_v is not None else gain
@@ -443,7 +447,7 @@ class Orbit(TuningTool, DynamicValidation):
         virtual_target: Optional[float] = None,
         orbits_to_average: int = 1,
         callback: Optional[Callable] = None,
-    ) -> dict[str, float]:
+    ) -> dict[str, float] | None:
         """
         Perform orbit correction using the configured response matrix and corrector
         arrays.
@@ -454,19 +458,19 @@ class Orbit(TuningTool, DynamicValidation):
         Parameters
         ----------
         Same as :meth:`compute_correction`. If the callback requests an abort,
-        nothing is sent.
+        nothing is sent and ``None`` is returned. The abort can only happen while
+        the orbit is read, before anything is set, so there is nothing to restore.
 
         Returns
         -------
-        dict[str, float]
-            The applied changes, as returned by :meth:`compute_correction`.
+        dict[str, float] or None
+            The applied changes, as returned by :meth:`compute_correction`, or
+            ``None`` when the callback aborted.
 
         Raises
         ------
         ValueError
             If ``orbits_to_average`` is not a positive integer.
-        KeyboardInterrupt
-            If the callback requests an abort.
         """
         trims = self.compute_correction(
             plane=plane,
@@ -483,7 +487,8 @@ class Orbit(TuningTool, DynamicValidation):
             callback=callback,
         )
 
-        self.apply_correction(trims)
+        if trims is not None:
+            self.apply_correction(trims)
         return trims
 
     def apply_correction(self, trims: dict[str, float]) -> None:
