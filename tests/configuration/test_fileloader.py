@@ -261,7 +261,19 @@ def test_function_resolver_payloads_and_interpolation(tmp_path, monkeypatch, exp
     assert load("config.json")["value"] == expected
 
 
-@pytest.mark.parametrize("value", ["cost $5", "$env", "$env(", "$5(HOST)", "plain (text)"])
+@pytest.mark.parametrize(
+    "expression",
+    ["$path(data/run)1.mat)", "$path(data/run(1.mat)", "$include(missing.yaml))("],
+)
+def test_unmatched_resolver_parentheses_raise_before_resolution(tmp_path, expression):
+    ROOT.set(tmp_path)
+    (tmp_path / "config.yaml").write_text(f"value: {expression}\n")
+
+    with pytest.raises(PyAMLException, match="Unmatched parentheses"):
+        load("config.yaml")
+
+
+@pytest.mark.parametrize("value", ["cost $5", "$env", "$5(HOST)", "plain (text)"])
 def test_non_resolver_strings_are_preserved(tmp_path, value):
     ROOT.set(tmp_path)
     (tmp_path / "config.json").write_text(json.dumps({"value": value}))

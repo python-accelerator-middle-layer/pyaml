@@ -43,6 +43,7 @@ class _ResolverExpression:
 def _resolver_expressions(value: str) -> Iterator[_ResolverExpression]:
     """Scan $resolver(payload) expressions without interpreting payloads."""
     cursor = 0
+    validated = False
     while (start := value.find("$", cursor)) != -1:
         cursor = start + 1
         name_end = cursor
@@ -52,6 +53,16 @@ def _resolver_expressions(value: str) -> Iterator[_ResolverExpression]:
         if not name.isidentifier() or name_end == len(value) or value[name_end] != "(":
             continue
 
+        if not validated:
+            balance = 0
+            for char in value:
+                balance += (char == "(") - (char == ")")
+                if balance < 0:
+                    break
+            if balance:
+                raise PyAMLException(f"Unmatched parentheses in resolver expression {value!r}")
+            validated = True
+
         depth = 1
         end = name_end + 1
         while end < len(value) and depth:
@@ -60,10 +71,9 @@ def _resolver_expressions(value: str) -> Iterator[_ResolverExpression]:
             elif value[end] == ")":
                 depth -= 1
             end += 1
-        if depth == 0:
-            payload = value[name_end + 1 : end - 1].strip()
-            yield _ResolverExpression(start, end, name, payload)
-            cursor = end
+        payload = value[name_end + 1 : end - 1].strip()
+        yield _ResolverExpression(start, end, name, payload)
+        cursor = end
 
 
 def resolver_payload(value: Any, name: str) -> str | None:

@@ -36,6 +36,15 @@ Scalar results can also be interpolated in strings, for example
 `"http://$env(HOST):$env(PORT)"`. Expressions occupying the entire value retain
 the resolver's result type, including dictionaries and lists.
 
+Parentheses in resolver payloads and surrounding text must be balanced:
+
+```yaml
+lattice: $path(data/run(1).mat)
+```
+
+Unmatched parentheses raise an error before resolution. Filenames with unmatched
+literal parentheses are unsupported; there is no quoting or escaping mechanism.
+
 Use `$include(filename)` to include YAML or JSON configuration fragments:
 
 ```yaml
