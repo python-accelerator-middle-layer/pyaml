@@ -169,8 +169,8 @@ class Accelerator(DynamicValidation):
                 else:
                     # Add as dynamic attribute
                     setattr(self, s.name(), s)
-                s.fill_device(self._devices)
                 s._peer = self
+                s.fill_device(self._devices)
                 self._simulators[s.name()] = s
 
         if arrays is not None:
